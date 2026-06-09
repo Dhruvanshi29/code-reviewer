@@ -25,6 +25,152 @@ def setup_db():
             );
         """)
         
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS repository_intelligence (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                project_type TEXT,
+                frontend TEXT,
+                backend TEXT,
+                database_type TEXT,
+                authentication TEXT,
+                apis JSONB,
+                dependencies JSONB,
+                risk_areas JSONB,
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+            );
+        """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS agent_findings (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                agent_name TEXT,
+                severity TEXT,
+                problem TEXT,
+                recommendation TEXT,
+                suggested_fix TEXT,
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+            );
+        """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS technical_debt_metrics (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                maintainability_score NUMERIC,
+                code_quality_score NUMERIC,
+                complexity_score NUMERIC,
+                testability_score NUMERIC,
+                security_score NUMERIC,
+                overall_health_score NUMERIC,
+                top_issues JSONB,
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+            );
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS repository_traversals (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                repository_url TEXT,
+                repository_structure JSONB,
+                folders JSONB,
+                files JSONB,
+                imports JSONB,
+                dependencies JSONB,
+                relationships JSONB,
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+            );
+        """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS cross_file_findings (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                issue_type TEXT,
+                severity TEXT,
+                problem TEXT,
+                files_involved JSONB,
+                recommended_fixes JSONB,
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+            );
+        """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS dead_code_metrics (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                file_name TEXT,
+                entity_type TEXT,
+                entity_name TEXT,
+                confidence NUMERIC,
+                reason TEXT,
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+            );
+        """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS impact_simulations (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                target_file TEXT,
+                affected_files JSONB,
+                affected_endpoints JSONB,
+                affected_workflows JSONB,
+                blast_radius TEXT,
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+            );
+        """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS repository_health_history (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                security_score NUMERIC,
+                architecture_score NUMERIC,
+                performance_score NUMERIC,
+                maintainability_score NUMERIC,
+                complexity_score NUMERIC,
+                dependency_risk_score NUMERIC,
+                technical_debt_score NUMERIC,
+                engineering_health_score NUMERIC,
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+            );
+        """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS repository_scans (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                repository_url TEXT,
+                security_score NUMERIC,
+                architecture_score NUMERIC,
+                technical_debt_score NUMERIC,
+                complexity_score NUMERIC,
+                maintainability_score NUMERIC,
+                risk_score NUMERIC,
+                findings JSONB,
+                recommendations JSONB,
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+            );
+        """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS scan_history (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                repository_url TEXT,
+                scan_id UUID,
+                previous_scan_id UUID,
+                score_changes JSONB,
+                files_improved JSONB,
+                files_degraded JSONB,
+                risk_changes JSONB,
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+            );
+        """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS repository_metrics (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                repository_url TEXT,
+                complexity_trend JSONB,
+                dependency_count INTEGER,
+                change_frequency JSONB,
+                test_coverage NUMERIC,
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+            );
+        """)
         # We don't enforce foreign key to auth.users immediately if we want flexibility, 
         # but in Supabase, user_id from auth.users is best practice.
         # Let's add RLS policies if we want, or just keep it simple.

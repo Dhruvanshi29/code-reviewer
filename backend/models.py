@@ -53,6 +53,8 @@ class DetectLanguageResponse(BaseModel):
 
 class ApplyFixResponse(BaseModel):
     fixed_code: str
+    patch: Optional[str] = None
+    commit_message: Optional[str] = None
 
 
 class ChatMessage(BaseModel):
@@ -64,3 +66,272 @@ class ChatRequest(BaseModel):
     code: str
     issues: List[Dict[str, Any]]
     chat_history: List[ChatMessage]
+    intelligence: Optional[Dict[str, Any]] = None
+    is_global_mode: Optional[bool] = False
+
+class RepositoryIntelligenceRequest(BaseModel):
+    files: List[FileEntry]
+
+class RepositoryIntelligenceResponse(BaseModel):
+    project_type: str
+    frontend: str
+    backend: str
+    database: str
+    authentication: str
+    apis: List[str]
+    dependencies: List[str]
+    risk_areas: List[str]
+
+class ArchitectureAnalysisRequest(BaseModel):
+    files: List[FileEntry]
+    intelligence: dict
+
+class ArchitectureAnalysisResponse(BaseModel):
+    weakest_modules: List[str]
+    tightly_coupled_files: List[str]
+    scalability_risks: List[str]
+    maintainability_analysis: str
+    recommendations: List[str]
+
+class RoadmapItem(BaseModel):
+    month: str
+    goal: str
+
+class ArchitectureRoadmapResponse(BaseModel):
+    future_plan: str
+    refactoring_roadmap: List[RoadmapItem]
+    scalability_roadmap: List[RoadmapItem]
+    engineering_roadmap: List[RoadmapItem]
+
+class TechnicalDebtRequest(BaseModel):
+    files: List[FileEntry]
+    intelligence: dict
+
+class TechnicalDebtResponse(BaseModel):
+    maintainability_score: float
+    code_quality_score: float
+    complexity_score: float
+    testability_score: float
+    security_score: float
+    overall_health_score: float
+    top_issues: List[str]
+
+
+class RepositoryTraversalResponse(BaseModel):
+    repository_structure: Dict[str, Any]
+    folders: List[str]
+    files: List[str]
+    imports: Dict[str, List[str]]
+    dependencies: Dict[str, List[str]]
+    relationships: Dict[str, List[str]]
+
+
+class CrossFileFinding(BaseModel):
+    issue_type: str
+    severity: str
+    problem: str
+    files_involved: List[str]
+    recommended_fixes: List[str]
+
+class CrossFileAnalysisResponse(BaseModel):
+    findings: List[CrossFileFinding]
+
+
+class ChangeImpactRequest(BaseModel):
+    target_file: str
+    files: List[FileEntry]
+    traversal_data: Dict[str, Any]
+
+class ChangeImpactResponse(BaseModel):
+    target_file: str
+    affected_files: List[str]
+    affected_endpoints: List[str]
+    affected_workflows: List[str]
+    blast_radius: str
+
+
+class DeadCodeEntity(BaseModel):
+    file_name: str
+    entity_type: str
+    entity_name: str
+    confidence: float
+    reason: str
+
+class DeadCodeResponse(BaseModel):
+    dead_code: List[DeadCodeEntity]
+
+
+class DependencyMapResponse(BaseModel):
+    file_dependencies: Dict[str, List[str]]
+    module_dependencies: Dict[str, List[str]]
+    service_dependencies: Dict[str, List[str]]
+
+
+class RootCauseRequest(BaseModel):
+    issue: str
+    files: List[FileEntry]
+
+class RootCauseResponse(BaseModel):
+    issue: str
+    root_cause: str
+    affected_files: List[str]
+    affected_modules: List[str]
+    recommended_fix: str
+
+
+class SimulationRequest(BaseModel):
+    scenario: str
+    files: List[FileEntry]
+    traversal_data: Dict[str, Any]
+
+class SimulationResponse(BaseModel):
+    scenario: str
+    failure_chain: List[str]
+    impact_level: str
+
+
+class RepositoryHealthResponse(BaseModel):
+    security_score: float
+    architecture_score: float
+    performance_score: float
+    maintainability_score: float
+    complexity_score: float
+    dependency_risk_score: float
+    technical_debt_score: float
+    engineering_health_score: float
+    historical_trend: str
+
+# --- V2 Models ---
+
+class RepositoryMemoryRequest(BaseModel):
+    repository_url: str
+    files: List[FileEntry]
+
+class RepositoryMemoryResponse(BaseModel):
+    current_scan_id: str
+    previous_scan_id: Optional[str]
+    improvements: List[str]
+    degradations: List[str]
+    files_improved: List[str]
+    files_riskier: List[str]
+    risk_changes: List[str]
+
+class RepositoryTimelineRequest(BaseModel):
+    repository_url: str
+
+class TimelineSnapshot(BaseModel):
+    month: str
+    health_score: float
+    architecture_score: float
+    technical_debt_score: float
+    complexity_score: float
+    risk_score: float
+
+class RepositoryTimelineResponse(BaseModel):
+    snapshots: List[TimelineSnapshot]
+    evolution_summary: str
+
+class BugPredictionRequest(BaseModel):
+    files: List[FileEntry]
+
+class BugRiskItem(BaseModel):
+    file_name: str
+    complexity: str
+    dependencies: int
+    test_coverage: str
+    bug_risk: str
+    reason: str
+
+class BugPredictionResponse(BaseModel):
+    predictions: List[BugRiskItem]
+
+class RiskHeatmapRequest(BaseModel):
+    files: List[FileEntry]
+
+class RiskHeatmapResponse(BaseModel):
+    critical_files: List[str]
+    high_risk_files: List[str]
+    medium_risk_files: List[str]
+    low_risk_files: List[str]
+
+class OnboardingAssistantRequest(BaseModel):
+    files: List[FileEntry]
+
+class OnboardingPlanDay(BaseModel):
+    day: int
+    topics: List[str]
+
+class OnboardingAssistantResponse(BaseModel):
+    learning_plan: List[OnboardingPlanDay]
+    critical_files: List[str]
+    critical_services: List[str]
+    important_apis: List[str]
+    important_database_tables: List[str]
+    key_business_flows: List[str]
+
+class DecisionAnalyzerRequest(BaseModel):
+    question: str
+    files: List[FileEntry]
+
+class DecisionAnalyzerResponse(BaseModel):
+    decision: str
+    evidence: List[str]
+    confidence_score: str
+    files_supporting: List[str]
+
+class MigrationPlannerRequest(BaseModel):
+    migration_goal: str
+    files: List[FileEntry]
+
+class MigrationPhase(BaseModel):
+    phase_number: int
+    name: str
+    description: str
+
+class MigrationPlannerResponse(BaseModel):
+    affected_files: List[str]
+    migration_phases: List[MigrationPhase]
+    risk_assessment: str
+    effort_estimation: str
+    rollback_strategy: str
+
+class RefactoringSimulatorRequest(BaseModel):
+    scenario: str
+    files: List[FileEntry]
+
+class RefactoringSimulatorResponse(BaseModel):
+    scenario: str
+    benefits: List[str]
+    risks: List[str]
+    affected_files: List[str]
+    affected_apis: List[str]
+    affected_services: List[str]
+    technical_debt_impact: str
+
+class ReleaseReadinessRequest(BaseModel):
+    files: List[FileEntry]
+
+class ReleaseReadinessResponse(BaseModel):
+    security_score: float
+    testing_score: float
+    performance_score: float
+    complexity_score: float
+    overall_score: float
+    status: str
+
+class EngineeringCostRequest(BaseModel):
+    files: List[FileEntry]
+
+class CostMetric(BaseModel):
+    module: str
+    maintenance_cost: str
+    reason: str
+
+class EngineeringCostResponse(BaseModel):
+    maintenance_cost_level: str
+    refactoring_cost_level: str
+    testing_cost_level: str
+    migration_cost_level: str
+    support_cost_level: str
+    module_breakdown: List[CostMetric]
+

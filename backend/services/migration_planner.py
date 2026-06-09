@@ -1,0 +1,62 @@
+import json
+from typing import List, Dict, Any
+from groq import Groq
+import os
+
+from models import FileEntry
+
+client = Groq(api_key=os.getenv("GROQ_API_KEY", "mock-key"))
+USE_MOCK = os.getenv("USE_MOCK", "true").lower() == "true"
+
+class MigrationPlannerEngine:
+    @staticmethod
+    def plan_migration(migration_goal: str, files: List[FileEntry]) -> Dict[str, Any]:
+        """
+        Generates phased execution plans for major architectural migrations.
+        """
+        if USE_MOCK:
+            return {
+                "affected_files": ["api_routes.py", "wsgi.py", "models.py"],
+                "migration_phases": [
+                    {"phase_number": 1, "name": "Create Skeleton", "description": "Initialize new framework structure alongside the old one."},
+                    {"phase_number": 2, "name": "Migrate Authentication", "description": "Port over JWT auth handlers and middleware."},
+                    {"phase_number": 3, "name": "Migrate Business Logic", "description": "Port over core routing and database models."},
+                    {"phase_number": 4, "name": "Retire Old Framework", "description": "Remove legacy entrypoints and routing."}
+                ],
+                "risk_assessment": "High risk of broken client contracts during phase 3.",
+                "effort_estimation": "Approximately 4 weeks for 2 backend engineers.",
+                "rollback_strategy": "Keep the legacy service running on a separate port with a load balancer toggle until Phase 4 completes."
+            }
+
+        prompt = f"""
+You are an AI Migration Planner. Create a structured migration plan for the following goal:
+Goal: {migration_goal}
+
+Respond ONLY with a valid JSON object matching this schema:
+{{
+    "affected_files": ["string"],
+    "migration_phases": [
+        {{"phase_number": 1, "name": "string", "description": "string"}}
+    ],
+    "risk_assessment": "string",
+    "effort_estimation": "string",
+    "rollback_strategy": "string"
+}}
+"""
+        try:
+            response = client.chat.completions.create(
+                model="llama3-70b-8192",
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.2,
+                response_format={"type": "json_object"}
+            )
+            return json.loads(response.choices[0].message.content)
+        except Exception as e:
+            print(f"Error in migration planner engine: {e}")
+            return {
+                "affected_files": [],
+                "migration_phases": [],
+                "risk_assessment": "Unknown",
+                "effort_estimation": "Unknown",
+                "rollback_strategy": "Unknown"
+            }

@@ -23,3 +23,39 @@ export const applyFix = async (code: string, issue: CodeIssue): Promise<string> 
   const { data } = await api.post('/apply-fix', { code, issue })
   return data.fixed_code
 }
+
+// V2 Engine Endpoints
+export const getRepositoryMemory = async (repository_url: string, files: any[]) => {
+  const { data } = await api.post('/repo/v2/memory', { repository_url, files })
+  return data
+}
+
+export const getEngineeringTimeline = async (repository_url: string) => {
+  const { data } = await api.post('/repo/v2/timeline', { repository_url })
+  return data
+}
+
+export const getBugPrediction = async (files: any[]) => {
+  const { data } = await api.post('/repo/v2/bug-prediction', { files })
+  return data
+}
+
+export const getRiskHeatmap = async (files: any[]) => {
+  const { data } = await api.post('/repo/v2/risk-heatmap', { files })
+  return data
+}
+
+export const getOnboardingPlan = async (files: any[]) => {
+  const { data } = await api.post('/repo/v2/onboarding', { files })
+  return data
+}
+
+export const getMigrationPlan = async (migration_goal: string, files: any[]) => {
+  const { data } = await api.post('/repo/v2/migration-planner', { migration_goal, files })
+  return data
+}
+
+export const getEngineeringCost = async (files: any[]) => {
+  const { data } = await api.post('/repo/v2/engineering-cost', { files })
+  return data
+}

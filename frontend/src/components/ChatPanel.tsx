@@ -7,9 +7,17 @@ interface ChatMessage {
   content: string
 }
 
-export default function ChatPanel() {
+interface ChatPanelProps {
+  isGlobalMode?: boolean;
+  intelligence?: any;
+}
+
+export default function ChatPanel({ isGlobalMode = false, intelligence = null }: ChatPanelProps) {
   const { code, review, darkMode } = useReviewStore()
-  const [messages, setMessages] = useState<ChatMessage[]>([{ role: 'assistant', content: 'Hi! I am CodeSpectra AI. You can ask me follow-up questions about this code or the review I just provided.' }])
+  const greeting = isGlobalMode 
+    ? "Hi! I am your AI Tech Lead. Ask me anything about the repository's architecture, flow, or business logic."
+    : "Hi! I am CodeSpectra AI. You can ask me follow-up questions about this code or the review I just provided."
+  const [messages, setMessages] = useState<ChatMessage[]>([{ role: 'assistant', content: greeting }])
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -36,9 +44,11 @@ export default function ChatPanel() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           message: userMessage.content,
-          code: code,
-          issues: review?.issues || [],
-          chat_history: messages.slice(1) // exclude initial greeting
+          code: isGlobalMode ? "" : code,
+          issues: isGlobalMode ? [] : (review?.issues || []),
+          chat_history: messages.slice(1), // exclude initial greeting
+          intelligence: isGlobalMode ? intelligence : null,
+          is_global_mode: isGlobalMode
         })
       })
 

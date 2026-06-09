@@ -1,0 +1,91 @@
+import json
+import re
+
+def get_mock_architecture_analysis() -> dict:
+    return {
+        "weakest_modules": ["auth_service", "database_connector"],
+        "tightly_coupled_files": ["services/payment.py", "models/user.py"],
+        "scalability_risks": ["Single point of failure in database_connector", "Synchronous external API calls"],
+        "maintainability_analysis": "The codebase is generally well structured, but the authentication layer lacks separation of concerns.",
+        "recommendations": ["Implement caching layer using Redis", "Decouple payment processor from user model"]
+    }
+
+def get_mock_architecture_roadmap() -> dict:
+    return {
+        "future_plan": "Transition to a microservices-oriented architecture using event-driven communication to handle increased scale.",
+        "refactoring_roadmap": [
+            {"month": "Month 1", "goal": "Decouple authentication logic"},
+            {"month": "Month 2", "goal": "Extract payment processing into isolated service"}
+        ],
+        "scalability_roadmap": [
+            {"month": "Month 3", "goal": "Introduce Redis caching layer"},
+            {"month": "Month 4", "goal": "Implement database read replicas"}
+        ],
+        "engineering_roadmap": [
+            {"month": "Month 5", "goal": "Increase test coverage to 85%"},
+            {"month": "Month 6", "goal": "Automate deployment pipelines"}
+        ]
+    }
+
+def analyze_architecture(files: list, intelligence: dict, use_mock: bool, client=None) -> dict:
+    if use_mock or not client:
+        return get_mock_architecture_analysis()
+    
+    # Real LLM call for architecture analysis
+    prompt = f"""You are an AI Software Architect.
+Analyze the following repository intelligence and generate an architecture analysis.
+
+Intelligence: {json.dumps(intelligence)}
+
+Return ONLY a valid JSON object:
+{{
+  "weakest_modules": ["module1", "module2"],
+  "tightly_coupled_files": ["file1", "file2"],
+  "scalability_risks": ["risk1", "risk2"],
+  "maintainability_analysis": "...",
+  "recommendations": ["rec1", "rec2"]
+}}
+"""
+    response = client.chat.completions.create(
+        model="llama3-70b-8192",
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.2
+    )
+    raw = response.choices[0].message.content.strip()
+    raw = re.sub(r"^.*?```(?:json)?\s*", "", raw, flags=re.DOTALL)
+    raw = re.sub(r"\s*```.*?$", "", raw, flags=re.DOTALL)
+    try:
+        return json.loads(raw)
+    except:
+        return get_mock_architecture_analysis()
+
+def generate_roadmap(files: list, intelligence: dict, use_mock: bool, client=None) -> dict:
+    if use_mock or not client:
+        return get_mock_architecture_roadmap()
+    
+    # Real LLM call for roadmap generation
+    prompt = f"""You are an AI Tech Lead.
+Create a strategic 6-month engineering roadmap based on the repository intelligence.
+
+Intelligence: {json.dumps(intelligence)}
+
+Return ONLY a valid JSON object:
+{{
+  "future_plan": "...",
+  "refactoring_roadmap": [{{"month": "Month 1", "goal": "..."}}],
+  "scalability_roadmap": [{{"month": "Month 3", "goal": "..."}}],
+  "engineering_roadmap": [{{"month": "Month 5", "goal": "..."}}]
+}}
+"""
+    response = client.chat.completions.create(
+        model="llama3-70b-8192",
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.2
+    )
+    raw = response.choices[0].message.content.strip()
+    raw = re.sub(r"^.*?```(?:json)?\s*", "", raw, flags=re.DOTALL)
+    raw = re.sub(r"\s*```.*?$", "", raw, flags=re.DOTALL)
+    try:
+        return json.loads(raw)
+    except:
+        return get_mock_architecture_roadmap()
