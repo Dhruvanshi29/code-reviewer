@@ -24,6 +24,51 @@ def setup_db():
                 created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
             );
         """)
+        cur.execute("ALTER TABLE reviews ENABLE ROW LEVEL SECURITY;")
+        cur.execute("""
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1
+                    FROM pg_policies
+                       WHERE schemaname = 'public'
+                      AND tablename = 'reviews'
+                      AND policyname = 'Users can read their own reviews'
+                ) THEN
+                    CREATE POLICY "Users can read their own reviews"
+                    ON reviews
+                    FOR SELECT
+                    USING (auth.uid() = user_id);
+                END IF;
+
+                IF NOT EXISTS (
+                    SELECT 1
+                    FROM pg_policies
+                    WHERE schemaname = 'public'
+                      AND tablename = 'reviews'
+                      AND policyname = 'Users can insert their own reviews'
+                ) THEN
+                    CREATE POLICY "Users can insert their own reviews"
+                    ON reviews
+                    FOR INSERT
+                    WITH CHECK (auth.uid() = user_id);
+                END IF;
+
+                IF NOT EXISTS (
+                    SELECT 1
+                    FROM pg_policies
+                    WHERE schemaname = 'public'
+                      AND tablename = 'reviews'
+                      AND policyname = 'Users can delete their own reviews'
+                ) THEN
+                    CREATE POLICY "Users can delete their own reviews"
+                    ON reviews
+                    FOR DELETE
+                    USING (auth.uid() = user_id);
+                END IF;
+            END
+            $$;
+        """)
         
         cur.execute("""
             CREATE TABLE IF NOT EXISTS repository_intelligence (
