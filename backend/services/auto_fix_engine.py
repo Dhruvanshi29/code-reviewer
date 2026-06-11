@@ -1,4 +1,5 @@
 import json
+from services.groq_config import DEFAULT_GROQ_MODEL
 
 def get_mock_auto_fix(code: str, issue: dict) -> dict:
     lines = code.split('\n')
@@ -39,7 +40,7 @@ Return ONLY a valid JSON object:
 }}
 """
     response = client.chat.completions.create(
-        model="llama3-70b-8192",
+        model=DEFAULT_GROQ_MODEL,
         messages=[{"role": "user", "content": prompt}],
         temperature=0.1
     )

@@ -1,5 +1,6 @@
 import json
 import re
+from services.groq_config import DEFAULT_GROQ_MODEL
 
 def get_mock_architecture_analysis() -> dict:
     return {
@@ -47,7 +48,7 @@ Return ONLY a valid JSON object:
 }}
 """
     response = client.chat.completions.create(
-        model="llama3-70b-8192",
+        model=DEFAULT_GROQ_MODEL,
         messages=[{"role": "user", "content": prompt}],
         temperature=0.2
     )
@@ -78,7 +79,7 @@ Return ONLY a valid JSON object:
 }}
 """
     response = client.chat.completions.create(
-        model="llama3-70b-8192",
+        model=DEFAULT_GROQ_MODEL,
         messages=[{"role": "user", "content": prompt}],
         temperature=0.2
     )

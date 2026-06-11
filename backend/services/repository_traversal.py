@@ -4,6 +4,7 @@ from groq import Groq
 import os
 
 from models import FileEntry
+from services.groq_config import DEFAULT_GROQ_MODEL
 
 # Using Groq client
 client = Groq(api_key=os.getenv("GROQ_API_KEY", "mock-key"))
@@ -55,7 +56,7 @@ Repository Files:
 """
         try:
             response = client.chat.completions.create(
-                model="llama3-70b-8192",
+                model=DEFAULT_GROQ_MODEL,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.1,
                 response_format={"type": "json_object"}

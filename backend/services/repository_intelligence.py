@@ -2,6 +2,7 @@ import json
 import re
 from typing import List
 from models import FileEntry
+from services.groq_config import DEFAULT_GROQ_MODEL
 
 def call_groq_repo_intelligence(files: List[FileEntry], client) -> dict:
     files_context = ""
@@ -29,7 +30,7 @@ Return ONLY a valid JSON object with this exact structure:
 Return ONLY the JSON, no markdown, no explanation."""
 
     response = client.chat.completions.create(
-        model="llama3-70b-8192",
+        model=DEFAULT_GROQ_MODEL,
         messages=[{"role": "user", "content": prompt}],
         temperature=0.2,
         max_tokens=2048,

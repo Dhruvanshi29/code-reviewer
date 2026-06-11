@@ -5,6 +5,7 @@ from groq import Groq
 import os
 
 from models import FileEntry
+from services.groq_config import DEFAULT_GROQ_MODEL
 
 client = Groq(api_key=os.getenv("GROQ_API_KEY", "mock-key"))
 USE_MOCK = os.getenv("USE_MOCK", "true").lower() == "true"
@@ -43,7 +44,7 @@ Respond ONLY with a valid JSON object matching this schema:
 """
         try:
             response = client.chat.completions.create(
-                model="llama3-70b-8192",
+                model=DEFAULT_GROQ_MODEL,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.2,
                 response_format={"type": "json_object"}

@@ -20,6 +20,7 @@ import AuthModal from '../components/AuthModal'
 import GitHubImportModal from '../components/GitHubImportModal'
 import FileExplorer from '../components/FileExplorer'
 import ChatPanel from '../components/ChatPanel'
+import { API_BASE_URL } from '../api/reviewApi'
 
 const LANGUAGES = [
   { value: 'python', label: 'Python', monacoLang: 'python', ext: ['.py'] },
@@ -108,7 +109,7 @@ export default function AppPage() {
     setActiveTab('analysis')
 
     try {
-      const response = await fetch('http://localhost:8000/review', {
+      const response = await fetch(`${API_BASE_URL}/review`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

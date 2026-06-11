@@ -6,7 +6,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from dotenv import load_dotenv
-from groq import Groq
+from groq import Groq, GroqError
 
 from models import (
     ReviewRequest, ReviewResponse,
@@ -56,6 +56,7 @@ from services.repository_timeline import RepositoryTimelineEngine
 from services.bug_prediction import BugPredictionEngine
 from services.risk_heatmap import RiskHeatmapEngine
 from services.onboarding_assistant import OnboardingAssistantEngine
+from services.groq_config import DEFAULT_GROQ_MODEL
 
 load_dotenv()
 
@@ -134,12 +135,21 @@ Return ONLY a valid JSON object with this exact structure:
 }}
 Return ONLY the JSON, no markdown, no explanation."""
 
-    response = client.chat.completions.create(
-        model="llama3-70b-8192",
-        messages=[{"role": "user", "content": prompt}],
-        temperature=0.2,
-        max_tokens=2048,
-    )
+    try:
+        response = client.chat.completions.create(
+            model=DEFAULT_GROQ_MODEL,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.2,
+            max_tokens=2048,
+        )
+    except GroqError as e:
+        error_text = str(e).lower()
+        if "model" in error_text or "not found" in error_text or "invalid_request" in error_text:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Groq rejected the review request for model '{DEFAULT_GROQ_MODEL}'. Please set GROQ_MODEL to a supported model.",
+            ) from e
+        raise HTTPException(status_code=502, detail="Groq API request failed. Please try again later.") from e
 
     content = response.choices[0].message.content
     raw = content.strip() if content else ""
@@ -397,16 +407,19 @@ async def chat_endpoint(request: ChatRequest):
     messages.append({"role": "user", "content": request.message})
 
     def generate():
-        stream = client.chat.completions.create(
-            model="llama3-70b-8192",
-            messages=messages,
-            temperature=0.7,
-            stream=True
-        )
-        for chunk in stream:
-            content = chunk.choices[0].delta.content
-            if content:
-                yield f"data: {content}\n\n"
+        try:
+            stream = client.chat.completions.create(
+                model=DEFAULT_GROQ_MODEL,
+                messages=messages,
+                temperature=0.7,
+                stream=True
+            )
+            for chunk in stream:
+                content = chunk.choices[0].delta.content
+                if content:
+                    yield f"data: {content}\n\n"
+        except GroqError:
+            yield "data: Sorry, the AI model is temporarily unavailable. Please try again.\n\n"
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(generate(), media_type="text/event-stream")

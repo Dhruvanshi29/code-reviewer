@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { Send, Bot, User } from 'lucide-react'
 import { useReviewStore } from '../store/reviewStore'
+import { API_BASE_URL } from '../api/reviewApi'
 
 interface ChatMessage {
   role: 'user' | 'assistant'
@@ -39,7 +40,7 @@ export default function ChatPanel({ isGlobalMode = false, intelligence = null }:
     setIsLoading(true)
 
     try {
-      const response = await fetch('http://localhost:8000/chat', {
+      const response = await fetch(`${API_BASE_URL}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
