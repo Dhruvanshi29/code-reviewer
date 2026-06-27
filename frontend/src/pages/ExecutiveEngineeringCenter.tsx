@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Activity, LayoutDashboard, BrainCircuit, LineChart, Target, Zap } from 'lucide-react'
+import { Activity, LayoutDashboard, BrainCircuit, LineChart, Target, Zap, Shield, Scale, Workflow } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 export default function ExecutiveEngineeringCenter() {
@@ -16,6 +16,9 @@ export default function ExecutiveEngineeringCenter() {
     { title: "Risk Heatmap", path: "/heatmap", icon: <Target className="w-8 h-8" />, desc: "Visualize critical risk files across the codebase.", color: "text-rose-400" },
     { title: "Onboarding Assistant", path: "/onboarding", icon: <BrainCircuit className="w-8 h-8" />, desc: "Generate Day 1-3 learning plans.", color: "text-emerald-400" },
     { title: "Migration Planner", path: "/migration", icon: <LayoutDashboard className="w-8 h-8" />, desc: "Plan and estimate architectural migrations.", color: "text-indigo-400" },
+    { title: "Security Command Center", path: "/security-center", icon: <Shield className="w-8 h-8" />, desc: "Run security scans, stream job updates, and inspect evidence-backed findings.", color: "text-amber-400" },
+    { title: "Policy Studio", path: "/policy-studio", icon: <Scale className="w-8 h-8" />, desc: "Define security policy rules and evaluate them against current findings.", color: "text-cyan-400" },
+    { title: "Workflow Monitor", path: "/workflow-monitor", icon: <Workflow className="w-8 h-8" />, desc: "Open workflow monitoring and jump into PR swarm, autofix approval, and release readiness flows.", color: "text-fuchsia-400" },
   ]
 
   if (loading) {

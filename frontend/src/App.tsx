@@ -16,6 +16,15 @@ import EngineeringTimeline from './pages/EngineeringTimeline'
 import RiskHeatmap from './pages/RiskHeatmap'
 import OnboardingDashboard from './pages/OnboardingDashboard'
 import MigrationPlanner from './pages/MigrationPlanner'
+import SecurityCommandCenter from './pages/SecurityCommandCenter'
+import PolicyStudio from './pages/PolicyStudio'
+import ComplianceOverview from './pages/ComplianceOverview'
+import WorkflowMonitor from './pages/WorkflowMonitor'
+import PRReviewSwarm from './pages/PRReviewSwarm'
+import AutoFixApproval from './pages/AutoFixApproval'
+import ReleaseCaptain from './pages/ReleaseCaptain'
+import KnowledgeGraphExplorer from './pages/KnowledgeGraphExplorer'
+import SemanticRepoSearch from './pages/SemanticRepoSearch'
 
 export default function App() {
   return (
@@ -38,6 +47,15 @@ export default function App() {
         <Route path="/heatmap" element={<RiskHeatmap />} />
         <Route path="/onboarding" element={<OnboardingDashboard />} />
         <Route path="/migration" element={<MigrationPlanner />} />
+        <Route path="/security-center" element={<SecurityCommandCenter />} />
+        <Route path="/policy-studio" element={<PolicyStudio />} />
+        <Route path="/compliance" element={<ComplianceOverview />} />
+        <Route path="/workflow-monitor" element={<WorkflowMonitor />} />
+        <Route path="/workflow/pr-swarm" element={<PRReviewSwarm />} />
+        <Route path="/workflow/autofix" element={<AutoFixApproval />} />
+        <Route path="/workflow/release-captain" element={<ReleaseCaptain />} />
+        <Route path="/knowledge-graph" element={<KnowledgeGraphExplorer />} />
+        <Route path="/repo-search" element={<SemanticRepoSearch />} />
       </Routes>
     </BrowserRouter>
   )

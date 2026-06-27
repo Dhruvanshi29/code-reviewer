@@ -4,6 +4,9 @@ groq==0.28.0
 python-dotenv==1.1.0
 pydantic==2.13.4
 psycopg2-binary==2.9.12
+sqlalchemy==2.0.43
+pytest==8.4.2
+httpx==0.28.1
 langgraph
 langchain-core
 langchain-groq

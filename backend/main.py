@@ -2,12 +2,20 @@ import os
 import json
 import re
 from typing import Optional, List, Any
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.exceptions import RequestValidationError
 from dotenv import load_dotenv
 from groq import Groq, GroqError
 
+from app_config import get_settings
+from app_security import (
+    InMemoryRateLimiter,
+    SecurityHeadersMiddleware,
+    http_exception_response,
+    scrub_error_message,
+)
 from models import (
     ReviewRequest, ReviewResponse,
     DetectLanguageRequest, DetectLanguageResponse,
@@ -33,6 +41,8 @@ from models import (
     ReleaseReadinessRequest, ReleaseReadinessResponse,
     EngineeringCostRequest, EngineeringCostResponse
 )
+from platform_db import init_platform_db
+from platform_router import router as platform_router
 
 from services.repository_intelligence import analyze_repository
 from services.auto_fix_engine import generate_auto_fix
@@ -57,28 +67,52 @@ from services.bug_prediction import BugPredictionEngine
 from services.risk_heatmap import RiskHeatmapEngine
 from services.onboarding_assistant import OnboardingAssistantEngine
 from services.groq_config import DEFAULT_GROQ_MODEL
+from services.security_foundation import redact_sensitive_content, sanitize_files_for_llm
 
 load_dotenv()
+settings = get_settings()
 
 app = FastAPI(
-    title="CodeSpectra AI API",
+    title=settings.app_name,
     description="AI-powered code review platform",
-    version="1.0.0",
+    version="2.0.0",
 )
+
+init_platform_db()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(InMemoryRateLimiter, max_requests=settings.rate_limit_per_minute)
+app.include_router(platform_router)
 
-GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
-USE_MOCK = not GROQ_API_KEY or GROQ_API_KEY == "mock-key-replace-with-real"
+GROQ_API_KEY = settings.groq_api_key
+USE_MOCK = settings.use_mock
 
 if not USE_MOCK:
     client = Groq(api_key=GROQ_API_KEY)
+else:
+    client = None
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_handler(_request: Request, exc: RequestValidationError):
+    return JSONResponse(status_code=422, content={"detail": exc.errors()})
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(_request: Request, exc: HTTPException):
+    return http_exception_response(exc)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(_request: Request, exc: Exception):
+    return JSONResponse(status_code=500, content={"detail": scrub_error_message("Internal server error")})
 
 
 def get_mock_review(code: str, language: str) -> dict:
@@ -104,19 +138,22 @@ def get_mock_review(code: str, language: str) -> dict:
 
 
 def call_groq_review(code: str, language: str, files: Optional[List[Any]], custom_instructions: Optional[str]) -> dict:
+    sanitized_code = redact_sensitive_content(code).content
     files_context = ""
     if files:
+        sanitized_files, _ = sanitize_files_for_llm(files)
         files_context = "\nAdditional project files for context:\n"
-        for f in files:
+        for f in sanitized_files:
             files_context += f"--- {f.name} ---\n{f.content}\n\n"
 
-    custom_rules = f"\nCustom User Instructions:\n{custom_instructions}\n" if custom_instructions else ""
+    sanitized_instructions = redact_sensitive_content(custom_instructions or "").content
+    custom_rules = f"\nCustom User Instructions:\n{sanitized_instructions}\n" if sanitized_instructions else ""
 
     prompt = f"""You are an expert code reviewer. Analyze the following {language} code and return a structured JSON review.
 {custom_rules}
 Main Code to review:
 ```{language}
-{code}
+{sanitized_code}
 ```
 {files_context}
 Return ONLY a valid JSON object with this exact structure:
@@ -177,7 +214,7 @@ def review_code(request: ReviewRequest):
     except json.JSONDecodeError:
         raise HTTPException(status_code=502, detail="AI returned invalid JSON. Please try again.")
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 
 @app.post("/detect-language", response_model=DetectLanguageResponse)
@@ -190,10 +227,11 @@ def repo_intelligence(request: RepositoryIntelligenceRequest):
     try:
         # client is None if USE_MOCK is true, otherwise we pass the groq client
         groq_client = None if USE_MOCK else client
-        result = analyze_repository(request.files, USE_MOCK, groq_client)
+        sanitized_files, _ = sanitize_files_for_llm(request.files)
+        result = analyze_repository(sanitized_files, USE_MOCK, groq_client)
         return RepositoryIntelligenceResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 
 @app.post("/apply-fix", response_model=ApplyFixResponse)
@@ -203,34 +241,37 @@ async def apply_fix(request: ApplyFixRequest):
         result = generate_auto_fix(request.code, request.issue, USE_MOCK, groq_client)
         return ApplyFixResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/architecture/analysis", response_model=ArchitectureAnalysisResponse)
 def get_architecture_analysis(request: ArchitectureAnalysisRequest):
     try:
         groq_client = None if USE_MOCK else client
-        result = analyze_architecture(request.files, request.intelligence, USE_MOCK, groq_client)
+        sanitized_files, _ = sanitize_files_for_llm(request.files)
+        result = analyze_architecture(sanitized_files, request.intelligence, USE_MOCK, groq_client)
         return ArchitectureAnalysisResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/architecture/roadmap", response_model=ArchitectureRoadmapResponse)
 def get_architecture_roadmap(request: ArchitectureAnalysisRequest):
     try:
         groq_client = None if USE_MOCK else client
-        result = generate_roadmap(request.files, request.intelligence, USE_MOCK, groq_client)
+        sanitized_files, _ = sanitize_files_for_llm(request.files)
+        result = generate_roadmap(sanitized_files, request.intelligence, USE_MOCK, groq_client)
         return ArchitectureRoadmapResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/technical-debt", response_model=TechnicalDebtResponse)
 def get_technical_debt(request: TechnicalDebtRequest):
     try:
         groq_client = None if USE_MOCK else client
-        result = analyze_technical_debt(request.files, request.intelligence, USE_MOCK, groq_client)
+        sanitized_files, _ = sanitize_files_for_llm(request.files)
+        result = analyze_technical_debt(sanitized_files, request.intelligence, USE_MOCK, groq_client)
         return TechnicalDebtResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/repo/traverse", response_model=RepositoryTraversalResponse)
 def repo_traverse(request: RepositoryIntelligenceRequest):
@@ -238,7 +279,7 @@ def repo_traverse(request: RepositoryIntelligenceRequest):
         result = RepositoryScanner.traverse_repository(request.files)
         return RepositoryTraversalResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/repo/cross-file-analysis", response_model=CrossFileAnalysisResponse)
 def repo_cross_file(request: ChangeImpactRequest): # Using ChangeImpactRequest since it has files & traversal_data
@@ -246,7 +287,7 @@ def repo_cross_file(request: ChangeImpactRequest): # Using ChangeImpactRequest s
         result = CrossFileAnalyzer.analyze_cross_file_logic(request.files, request.traversal_data)
         return CrossFileAnalysisResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/repo/change-impact", response_model=ChangeImpactResponse)
 def repo_change_impact(request: ChangeImpactRequest):
@@ -254,7 +295,7 @@ def repo_change_impact(request: ChangeImpactRequest):
         result = ChangeImpactAnalyzer.calculate_blast_radius(request.target_file, request.files, request.traversal_data)
         return ChangeImpactResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/repo/dead-code", response_model=DeadCodeResponse)
 def repo_dead_code(request: ChangeImpactRequest): # Using ChangeImpactRequest for traversal_data
@@ -262,7 +303,7 @@ def repo_dead_code(request: ChangeImpactRequest): # Using ChangeImpactRequest fo
         result = DeadCodeDetector.detect_dead_code(request.files, request.traversal_data)
         return DeadCodeResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/repo/dependencies", response_model=DependencyMapResponse)
 def repo_dependencies(request: ChangeImpactRequest):
@@ -270,7 +311,7 @@ def repo_dependencies(request: ChangeImpactRequest):
         result = DependencyMapper.generate_dependency_maps(request.files, request.traversal_data)
         return DependencyMapResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/repo/root-cause", response_model=RootCauseResponse)
 def repo_root_cause(request: RootCauseRequest):
@@ -279,7 +320,7 @@ def repo_root_cause(request: RootCauseRequest):
         result = RootCauseEngine.trace_root_cause(request.issue, request.files, {})
         return RootCauseResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/repo/simulate", response_model=SimulationResponse)
 def repo_simulate(request: SimulationRequest):
@@ -287,7 +328,7 @@ def repo_simulate(request: SimulationRequest):
         result = RepositorySimulator.simulate_scenario(request.scenario, request.files, request.traversal_data)
         return SimulationResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/repo/health", response_model=RepositoryHealthResponse)
 def repo_health(request: ChangeImpactRequest):
@@ -295,15 +336,7 @@ def repo_health(request: ChangeImpactRequest):
         result = RepositoryHealthEngine.calculate_health(request.files, request.traversal_data)
         return RepositoryHealthResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-@app.post("/chat")
-async def chat_endpoint(request: ChatRequest):
-    """Conversational endpoint with streaming."""
-    if USE_MOCK:
-        async def mock_stream():
-            yield "data: This is a mock streaming response from the AI Engineering Copilot.\n\n"
-            yield "data: [DONE]\n\n"
-        return StreamingResponse(mock_stream(), media_type="text/event-stream")
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/repo/v2/memory", response_model=RepositoryMemoryResponse)
 def repo_memory(request: RepositoryMemoryRequest):
@@ -311,7 +344,7 @@ def repo_memory(request: RepositoryMemoryRequest):
         result = RepositoryMemoryEngine.analyze_memory(request.repository_url, request.files)
         return RepositoryMemoryResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/repo/v2/timeline", response_model=RepositoryTimelineResponse)
 def repo_timeline(request: RepositoryTimelineRequest):
@@ -319,7 +352,7 @@ def repo_timeline(request: RepositoryTimelineRequest):
         result = RepositoryTimelineEngine.generate_timeline(request.repository_url)
         return RepositoryTimelineResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/repo/v2/bug-prediction", response_model=BugPredictionResponse)
 def repo_bug_prediction(request: BugPredictionRequest):
@@ -327,7 +360,7 @@ def repo_bug_prediction(request: BugPredictionRequest):
         result = BugPredictionEngine.predict_bugs(request.files)
         return BugPredictionResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/repo/v2/risk-heatmap", response_model=RiskHeatmapResponse)
 def repo_risk_heatmap(request: RiskHeatmapRequest):
@@ -335,7 +368,7 @@ def repo_risk_heatmap(request: RiskHeatmapRequest):
         result = RiskHeatmapEngine.generate_heatmap(request.files)
         return RiskHeatmapResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/repo/v2/onboarding", response_model=OnboardingAssistantResponse)
 def repo_onboarding(request: OnboardingAssistantRequest):
@@ -343,7 +376,7 @@ def repo_onboarding(request: OnboardingAssistantRequest):
         result = OnboardingAssistantEngine.generate_onboarding_plan(request.files)
         return OnboardingAssistantResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/repo/v2/decision-analyzer", response_model=DecisionAnalyzerResponse)
 def repo_decision_analyzer(request: DecisionAnalyzerRequest):
@@ -351,7 +384,7 @@ def repo_decision_analyzer(request: DecisionAnalyzerRequest):
         result = DecisionAnalyzerEngine.analyze_decision(request.question, request.files)
         return DecisionAnalyzerResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/repo/v2/migration-planner", response_model=MigrationPlannerResponse)
 def repo_migration_planner(request: MigrationPlannerRequest):
@@ -359,7 +392,7 @@ def repo_migration_planner(request: MigrationPlannerRequest):
         result = MigrationPlannerEngine.plan_migration(request.migration_goal, request.files)
         return MigrationPlannerResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/repo/v2/refactoring-simulator", response_model=RefactoringSimulatorResponse)
 def repo_refactoring_simulator(request: RefactoringSimulatorRequest):
@@ -367,7 +400,7 @@ def repo_refactoring_simulator(request: RefactoringSimulatorRequest):
         result = RefactoringSimulatorEngine.simulate_refactoring(request.scenario, request.files)
         return RefactoringSimulatorResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/repo/v2/release-readiness", response_model=ReleaseReadinessResponse)
 def repo_release_readiness(request: ReleaseReadinessRequest):
@@ -375,7 +408,7 @@ def repo_release_readiness(request: ReleaseReadinessRequest):
         result = ReleaseReadinessEngine.calculate_readiness(request.files)
         return ReleaseReadinessResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/repo/v2/engineering-cost", response_model=EngineeringCostResponse)
 def repo_engineering_cost(request: EngineeringCostRequest):
@@ -383,7 +416,7 @@ def repo_engineering_cost(request: EngineeringCostRequest):
         result = EngineeringCostEngine.analyze_cost(request.files)
         return EngineeringCostResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
 @app.post("/chat")
 async def chat_endpoint(request: ChatRequest):
@@ -399,7 +432,7 @@ async def chat_endpoint(request: ChatRequest):
         context_msg = f"Repository Context (Intelligence & Maps):\n{json.dumps(request.intelligence)}\n\nPlease answer the user's advanced engineering question."
     else:
         system_prompt = "You are CodeSpectra AI, an expert programming assistant focusing on the currently viewed code."
-        context_msg = f"Code Context:\n{request.code}\n\nReview Issues:\n{json.dumps(request.issues)}"
+        context_msg = f"Code Context:\n{redact_sensitive_content(request.code).content}\n\nReview Issues:\n{json.dumps(request.issues)}"
     
     messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": context_msg}]
     for msg in request.chat_history:

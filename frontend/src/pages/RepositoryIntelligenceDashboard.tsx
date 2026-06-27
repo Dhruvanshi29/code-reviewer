@@ -1,11 +1,13 @@
 import { Link } from 'react-router-dom'
-import { Brain, Activity, ShieldAlert, GitMerge, Network, SearchX } from 'lucide-react'
+import { Brain, Activity, ShieldAlert, GitMerge, Network, SearchX, Orbit, Search } from 'lucide-react'
 
 export default function RepositoryIntelligenceDashboard() {
   const cards = [
     { title: 'Repository Health', path: '/health', icon: <Activity className="w-8 h-8 text-emerald-400" />, desc: 'View global engineering scores and trends' },
     { title: 'Change Impact', path: '/impact', icon: <GitMerge className="w-8 h-8 text-blue-400" />, desc: 'Predict blast radius of file modifications' },
     { title: 'Dependencies', path: '/dependencies', icon: <Network className="w-8 h-8 text-purple-400" />, desc: 'Visualize module and service couplings' },
+    { title: 'Knowledge Graph', path: '/knowledge-graph', icon: <Orbit className="w-8 h-8 text-teal-400" />, desc: 'Explore files, symbols, APIs, tests, owners, and their relationships' },
+    { title: 'Repo Search', path: '/repo-search', icon: <Search className="w-8 h-8 text-cyan-400" />, desc: 'Ask natural-language questions and jump to evidence-backed code results' },
     { title: 'Dead Code', path: '/dead-code', icon: <SearchX className="w-8 h-8 text-rose-400" />, desc: 'Find unused files and legacy logic' },
     { title: 'Root Cause', path: '/root-cause', icon: <ShieldAlert className="w-8 h-8 text-orange-400" />, desc: 'Trace bugs to their architectural origin' },
     { title: 'Simulation', path: '/simulation', icon: <Brain className="w-8 h-8 text-cyan-400" />, desc: 'Run failure chain what-if scenarios' },
