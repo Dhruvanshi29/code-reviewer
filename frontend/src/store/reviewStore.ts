@@ -152,7 +152,7 @@ def calculate_average(numbers):
   error: null,
 
   darkMode: loadFromStorage('cs_darkMode', true),
-  history: [],
+  history: loadFromStorage<HistoryEntry[]>('cs_history', []),
   showHistory: false,
   user: null,
   highlightLine: null,
@@ -184,66 +184,93 @@ def calculate_average(numbers):
     if (user) {
       get().fetchHistory()
     } else {
-      set({ history: [] })
+      // Revert to local storage history on sign out
+      set({ history: loadFromStorage<HistoryEntry[]>('cs_history', []) })
     }
   },
 
   fetchHistory: async () => {
     const user = get().user
     if (!user) return
-    const { data, error } = await supabase
-      .from('reviews')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-      .limit(20)
+    try {
+      const { data, error } = await supabase
+        .from('reviews')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(20)
 
-    if (!error && data) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const mappedHistory = data.map((row: any) => ({
-        id: row.id,
-        language: row.language,
-        score: row.score,
-        summary: row.summary,
-        timestamp: new Date(row.created_at).getTime(),
-        code: row.code,
-        review: row.review_data,
-      }))
-      set({ history: mappedHistory })
+      if (!error && data) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const mappedHistory = data.map((row: any) => ({
+          id: row.id,
+          language: row.language,
+          score: row.score,
+          summary: row.summary,
+          timestamp: new Date(row.created_at).getTime(),
+          code: row.code,
+          review: row.review_data,
+        }))
+        set({ history: mappedHistory })
+        saveToStorage('cs_history', mappedHistory)
+      } else if (error) {
+        console.warn("Failed to fetch history from Supabase:", error)
+      }
+    } catch (err) {
+      console.warn("Failed to fetch history from Supabase:", err)
     }
   },
 
   addToHistory: async (entry) => {
-    // Add locally for fast UI
+    // Add locally for fast UI and persist in localStorage as a fallback
     const current = get().history
     const updated = [entry, ...current].slice(0, 20)
     set({ history: updated })
+    saveToStorage('cs_history', updated)
 
     // Save to Supabase if logged in
     const user = get().user
     if (user) {
-      await supabase.from('reviews').insert({
-        id: entry.id, // we can let db generate or use our uuid
-        user_id: user.id,
-        language: entry.language,
-        score: entry.score,
-        summary: entry.summary,
-        code: entry.code,
-        review_data: entry.review,
-      })
+      try {
+        const { error } = await supabase.from('reviews').insert({
+          id: entry.id,
+          user_id: user.id,
+          language: entry.language,
+          score: entry.score,
+          summary: entry.summary,
+          code: entry.code,
+          review_data: entry.review,
+        })
+        if (error) {
+          console.warn("Failed to insert history entry in Supabase:", error)
+        }
+      } catch (err) {
+        console.warn("Failed to insert history entry in Supabase:", err)
+      }
     }
   },
 
   removeFromHistory: async (id) => {
-    set({ history: get().history.filter(h => h.id !== id) })
+    const updated = get().history.filter(h => h.id !== id)
+    set({ history: updated })
+    saveToStorage('cs_history', updated)
+
     const user = get().user
     if (user) {
-      await supabase.from('reviews').delete().eq('id', id)
+      try {
+        const { error } = await supabase.from('reviews').delete().eq('id', id)
+        if (error) {
+          console.warn("Failed to delete history entry from Supabase:", error)
+        }
+      } catch (err) {
+        console.warn("Failed to delete history entry from Supabase:", err)
+      }
     }
   },
 
   clearHistory: () => {
     set({ history: [] })
+    saveToStorage('cs_history', [])
   },
 
   restoreFromHistory: (entry) => {
