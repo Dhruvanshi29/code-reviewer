@@ -117,3 +117,76 @@ class SemanticIndexRecord(Base):
     document_count: Mapped[int] = mapped_column(Integer, default=0)
     index_json: Mapped[dict] = mapped_column("index", JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, index=True)
+
+
+class RepositoryScanRecord(Base):
+    __tablename__ = "repository_scans"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    repository_key: Mapped[str] = mapped_column(String(255), index=True)
+    scan_type: Mapped[str] = mapped_column(String(100), default="bug_intelligence")
+    status: Mapped[str] = mapped_column(String(50), default="completed")
+    result: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, index=True)
+
+
+class BugReportRecord(Base):
+    __tablename__ = "bug_reports"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    repository_key: Mapped[str] = mapped_column(String(255), index=True)
+    file_name: Mapped[str] = mapped_column(String(255))
+    issue_type: Mapped[str] = mapped_column(String(100))
+    severity: Mapped[str] = mapped_column(String(50))
+    risk_score: Mapped[int] = mapped_column(Integer)
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, index=True)
+
+
+class RiskScoreRecord(Base):
+    __tablename__ = "risk_scores"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    repository_key: Mapped[str] = mapped_column(String(255), index=True)
+    file_name: Mapped[str] = mapped_column(String(255))
+    risk_score: Mapped[int] = mapped_column(Integer)
+    risk_level: Mapped[str] = mapped_column(String(50))
+    confidence: Mapped[int] = mapped_column(Integer)
+    metrics: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, index=True)
+
+
+class CrossFileFindingRecord(Base):
+    __tablename__ = "cross_file_findings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    repository_key: Mapped[str] = mapped_column(String(255), index=True)
+    issue_id: Mapped[str] = mapped_column(String(100))
+    issue_type: Mapped[str] = mapped_column(String(100))
+    severity: Mapped[str] = mapped_column(String(50))
+    files_involved: Mapped[list] = mapped_column(JSON, default=list)
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, index=True)
+
+
+class RootCauseRecord(Base):
+    __tablename__ = "root_cause_reports"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    repository_key: Mapped[str] = mapped_column(String(255), index=True)
+    issue: Mapped[str] = mapped_column(Text)
+    root_cause: Mapped[str] = mapped_column(Text)
+    affected_files: Mapped[list] = mapped_column(JSON, default=list)
+    recommended_fix: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, index=True)
+
+
+class HealthReportRecord(Base):
+    __tablename__ = "health_reports"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    repository_key: Mapped[str] = mapped_column(String(255), index=True)
+    scan_type: Mapped[str] = mapped_column(String(100))
+    scores: Mapped[dict] = mapped_column(JSON, default=dict)
+    overall_score: Mapped[float] = mapped_column(Float)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow, index=True)

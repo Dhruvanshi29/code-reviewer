@@ -1,0 +1,192 @@
+import { useEffect, useState } from 'react'
+import { Users, AlertTriangle, ShieldCheck, Activity, CheckCircle, XCircle } from 'lucide-react'
+import { aggregateByTeam } from '../api/reviewApi'
+import { useReviewStore } from '../store/reviewStore'
+
+export default function TeamAggregationDashboard() {
+  const [loading, setLoading] = useState(true)
+  const [teamData, setTeamData] = useState<any>(null)
+  const [teamMapping, setTeamMapping] = useState<any>({})
+
+  const { files } = useReviewStore()
+
+  useEffect(() => {
+    // Default team mapping for demo
+    const mapping: any = {}
+    files.forEach(file => {
+      if (file.name.includes('payment') || file.name.includes('invoice') || file.name.includes('billing')) {
+        mapping[file.name] = 'Payment Team'
+      } else if (file.name.includes('auth') || file.name.includes('jwt') || file.name.includes('user')) {
+        mapping[file.name] = 'Auth Team'
+      } else if (file.name.includes('database') || file.name.includes('utils') || file.name.includes('config')) {
+        mapping[file.name] = 'Core Team'
+      } else {
+        mapping[file.name] = 'Other Team'
+      }
+    })
+    setTeamMapping(mapping)
+  }, [files])
+
+  useEffect(() => {
+    if (Object.keys(teamMapping).length > 0) {
+      aggregateByTeam(files, teamMapping)
+        .then(data => setTeamData(data))
+        .catch(err => console.error(err))
+        .finally(() => setLoading(false))
+    }
+  }, [teamMapping, files])
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-neutral-950 flex items-center justify-center">
+        <Activity className="w-12 h-12 text-emerald-500 animate-pulse" />
+      </div>
+    )
+  }
+
+  if (!teamData) {
+    return (
+      <div className="min-h-screen bg-neutral-950 flex items-center justify-center">
+        <div className="text-center">
+          <Users className="w-16 h-16 text-neutral-600 mx-auto mb-4" />
+          <p className="text-neutral-400">No team data available. Import files to analyze.</p>
+        </div>
+      </div>
+    )
+  }
+
+  const { teams, summary } = teamData
+
+  const getRiskColor = (score: number) => {
+    if (score >= 80) return 'text-rose-500'
+    if (score >= 60) return 'text-orange-500'
+    if (score >= 40) return 'text-yellow-500'
+    return 'text-emerald-500'
+  }
+
+  return (
+    <div className="min-h-screen bg-neutral-950 text-neutral-200 p-8">
+      <div className="max-w-7xl mx-auto space-y-8">
+        <header className="flex items-center gap-4 border-b border-neutral-800 pb-6">
+          <div className="p-3 bg-blue-500/10 rounded-xl">
+            <Users className="w-8 h-8 text-blue-500" />
+          </div>
+          <div>
+            <h1 className="text-3xl font-bold text-white tracking-tight">Team Aggregation</h1>
+            <p className="text-neutral-400 mt-1">Analyze risk and health scores by engineering team.</p>
+          </div>
+        </header>
+
+        {/* Summary */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <div className="bg-neutral-900/50 border border-neutral-800 p-6 rounded-2xl">
+            <div className="text-neutral-400 text-sm uppercase mb-2">Total Teams</div>
+            <div className="text-4xl font-bold text-white">{summary.total_teams}</div>
+          </div>
+          <div className="bg-neutral-900/50 border border-neutral-800 p-6 rounded-2xl">
+            <div className="text-neutral-400 text-sm uppercase mb-2">Avg Risk Score</div>
+            <div className={`text-4xl font-bold ${summary.average_risk_score >= 60 ? 'text-rose-500' : 'text-emerald-500'}`}>
+              {summary.average_risk_score.toFixed(1)}
+            </div>
+          </div>
+          <div className="bg-neutral-900/50 border border-neutral-800 p-6 rounded-2xl">
+            <div className="text-neutral-400 text-sm uppercase mb-2">Avg Health Score</div>
+            <div className="text-4xl font-bold text-white">{summary.average_health_score.toFixed(1)}/10</div>
+          </div>
+          <div className="bg-neutral-900/50 border border-neutral-800 p-6 rounded-2xl">
+            <div className="text-neutral-400 text-sm uppercase mb-2">Critical Issues</div>
+            <div className="text-4xl font-bold text-rose-500">{summary.total_critical_issues}</div>
+          </div>
+        </div>
+
+        {/* Team Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {teams.map((team: any, idx: number) => (
+            <div key={idx} className="bg-neutral-900/50 border border-neutral-800 rounded-2xl p-6">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-blue-500/10 flex items-center justify-center">
+                    <Users className="w-5 h-5 text-blue-500" />
+                  </div>
+                  <h3 className="font-bold text-lg">{team.team_name}</h3>
+                </div>
+                <div className={`text-2xl font-bold ${getRiskColor(team.risk_score)}`}>
+                  {team.risk_score}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 mb-4">
+                <div className="bg-neutral-950 border border-neutral-800 p-3 rounded-xl">
+                  <div className="text-xs text-neutral-500 uppercase mb-1">Health Score</div>
+                  <div className="text-lg font-bold text-white">{team.health_score.toFixed(1)}/10</div>
+                </div>
+                <div className="bg-neutral-950 border border-neutral-800 p-3 rounded-xl">
+                  <div className="text-xs text-neutral-500 uppercase mb-1">Files</div>
+                  <div className="text-lg font-bold text-white">{team.files.length}</div>
+                </div>
+              </div>
+
+              <div className="space-y-2 mb-4">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-neutral-400">Critical Issues</span>
+                  <span className="text-rose-500 font-semibold">{team.critical_issues}</span>
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-neutral-400">High Issues</span>
+                  <span className="text-orange-500 font-semibold">{team.high_issues}</span>
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-neutral-400">Medium Issues</span>
+                  <span className="text-yellow-500 font-semibold">{team.medium_issues}</span>
+                </div>
+              </div>
+
+              <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-4">
+                <h4 className="text-sm font-semibold text-neutral-500 uppercase mb-2">Top Issues</h4>
+                <div className="space-y-2">
+                  {team.top_issues.slice(0, 2).map((issue: string, i: number) => (
+                    <div key={i} className="flex items-start gap-2 text-xs text-neutral-300">
+                      <AlertTriangle className="w-4 h-4 text-rose-500 flex-shrink-0 mt-0.5" />
+                      <span>{issue}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-4">
+                <h4 className="text-sm font-semibold text-neutral-500 uppercase mb-2">Recommendations</h4>
+                <div className="space-y-2">
+                  {team.recommendations.slice(0, 2).map((rec: string, i: number) => (
+                    <div key={i} className="flex items-start gap-2 text-xs text-emerald-400">
+                      <CheckCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                      <span>{rec}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Summary Stats */}
+        <div className="bg-neutral-900/50 border border-neutral-800 rounded-2xl p-6">
+          <h3 className="text-lg font-semibold text-white mb-4">Team Summary</h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="bg-neutral-950 border border-neutral-800 p-4 rounded-xl">
+              <div className="text-sm text-neutral-500 uppercase mb-1">Highest Risk Team</div>
+              <div className="text-xl font-bold text-rose-500">{summary.team_with_highest_risk}</div>
+            </div>
+            <div className="bg-neutral-950 border border-neutral-800 p-4 rounded-xl">
+              <div className="text-sm text-neutral-500 uppercase mb-1">Lowest Risk Team</div>
+              <div className="text-xl font-bold text-emerald-500">{summary.team_with_lowest_risk}</div>
+            </div>
+            <div className="bg-neutral-950 border border-neutral-800 p-4 rounded-xl">
+              <div className="text-sm text-neutral-500 uppercase mb-1">Total High Issues</div>
+              <div className="text-xl font-bold text-orange-500">{summary.total_high_issues}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

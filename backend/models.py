@@ -61,6 +61,7 @@ class ChatMessage(BaseModel):
     role: str
     content: str
 
+
 class ChatRequest(BaseModel):
     message: str
     code: str
@@ -69,8 +70,10 @@ class ChatRequest(BaseModel):
     intelligence: Optional[Dict[str, Any]] = None
     is_global_mode: Optional[bool] = False
 
+
 class RepositoryIntelligenceRequest(BaseModel):
     files: List[FileEntry]
+
 
 class RepositoryIntelligenceResponse(BaseModel):
     project_type: str
@@ -82,9 +85,11 @@ class RepositoryIntelligenceResponse(BaseModel):
     dependencies: List[str]
     risk_areas: List[str]
 
+
 class ArchitectureAnalysisRequest(BaseModel):
     files: List[FileEntry]
     intelligence: dict
+
 
 class ArchitectureAnalysisResponse(BaseModel):
     weakest_modules: List[str]
@@ -93,9 +98,11 @@ class ArchitectureAnalysisResponse(BaseModel):
     maintainability_analysis: str
     recommendations: List[str]
 
+
 class RoadmapItem(BaseModel):
     month: str
     goal: str
+
 
 class ArchitectureRoadmapResponse(BaseModel):
     future_plan: str
@@ -103,9 +110,11 @@ class ArchitectureRoadmapResponse(BaseModel):
     scalability_roadmap: List[RoadmapItem]
     engineering_roadmap: List[RoadmapItem]
 
+
 class TechnicalDebtRequest(BaseModel):
     files: List[FileEntry]
     intelligence: dict
+
 
 class TechnicalDebtResponse(BaseModel):
     maintainability_score: float
@@ -133,6 +142,7 @@ class CrossFileFinding(BaseModel):
     files_involved: List[str]
     recommended_fixes: List[str]
 
+
 class CrossFileAnalysisResponse(BaseModel):
     findings: List[CrossFileFinding]
 
@@ -141,6 +151,7 @@ class ChangeImpactRequest(BaseModel):
     target_file: str
     files: List[FileEntry]
     traversal_data: Dict[str, Any]
+
 
 class ChangeImpactResponse(BaseModel):
     target_file: str
@@ -157,6 +168,7 @@ class DeadCodeEntity(BaseModel):
     confidence: float
     reason: str
 
+
 class DeadCodeResponse(BaseModel):
     dead_code: List[DeadCodeEntity]
 
@@ -171,6 +183,7 @@ class RootCauseRequest(BaseModel):
     issue: str
     files: List[FileEntry]
 
+
 class RootCauseResponse(BaseModel):
     issue: str
     root_cause: str
@@ -183,6 +196,7 @@ class SimulationRequest(BaseModel):
     scenario: str
     files: List[FileEntry]
     traversal_data: Dict[str, Any]
+
 
 class SimulationResponse(BaseModel):
     scenario: str
@@ -201,11 +215,13 @@ class RepositoryHealthResponse(BaseModel):
     engineering_health_score: float
     historical_trend: str
 
+
 # --- V2 Models ---
 
 class RepositoryMemoryRequest(BaseModel):
     repository_url: str
     files: List[FileEntry]
+
 
 class RepositoryMemoryResponse(BaseModel):
     current_scan_id: str
@@ -216,8 +232,10 @@ class RepositoryMemoryResponse(BaseModel):
     files_riskier: List[str]
     risk_changes: List[str]
 
+
 class RepositoryTimelineRequest(BaseModel):
     repository_url: str
+
 
 class TimelineSnapshot(BaseModel):
     month: str
@@ -227,12 +245,15 @@ class TimelineSnapshot(BaseModel):
     complexity_score: float
     risk_score: float
 
+
 class RepositoryTimelineResponse(BaseModel):
     snapshots: List[TimelineSnapshot]
     evolution_summary: str
 
+
 class BugPredictionRequest(BaseModel):
     files: List[FileEntry]
+
 
 class BugRiskItem(BaseModel):
     file_name: str
@@ -242,11 +263,14 @@ class BugRiskItem(BaseModel):
     bug_risk: str
     reason: str
 
+
 class BugPredictionResponse(BaseModel):
     predictions: List[BugRiskItem]
 
+
 class RiskHeatmapRequest(BaseModel):
     files: List[FileEntry]
+
 
 class RiskHeatmapResponse(BaseModel):
     critical_files: List[str]
@@ -254,12 +278,15 @@ class RiskHeatmapResponse(BaseModel):
     medium_risk_files: List[str]
     low_risk_files: List[str]
 
+
 class OnboardingAssistantRequest(BaseModel):
     files: List[FileEntry]
+
 
 class OnboardingPlanDay(BaseModel):
     day: int
     topics: List[str]
+
 
 class OnboardingAssistantResponse(BaseModel):
     learning_plan: List[OnboardingPlanDay]
@@ -269,9 +296,11 @@ class OnboardingAssistantResponse(BaseModel):
     important_database_tables: List[str]
     key_business_flows: List[str]
 
+
 class DecisionAnalyzerRequest(BaseModel):
     question: str
     files: List[FileEntry]
+
 
 class DecisionAnalyzerResponse(BaseModel):
     decision: str
@@ -279,14 +308,17 @@ class DecisionAnalyzerResponse(BaseModel):
     confidence_score: str
     files_supporting: List[str]
 
+
 class MigrationPlannerRequest(BaseModel):
     migration_goal: str
     files: List[FileEntry]
+
 
 class MigrationPhase(BaseModel):
     phase_number: int
     name: str
     description: str
+
 
 class MigrationPlannerResponse(BaseModel):
     affected_files: List[str]
@@ -295,9 +327,11 @@ class MigrationPlannerResponse(BaseModel):
     effort_estimation: str
     rollback_strategy: str
 
+
 class RefactoringSimulatorRequest(BaseModel):
     scenario: str
     files: List[FileEntry]
+
 
 class RefactoringSimulatorResponse(BaseModel):
     scenario: str
@@ -308,8 +342,10 @@ class RefactoringSimulatorResponse(BaseModel):
     affected_services: List[str]
     technical_debt_impact: str
 
+
 class ReleaseReadinessRequest(BaseModel):
     files: List[FileEntry]
+
 
 class ReleaseReadinessResponse(BaseModel):
     security_score: float
@@ -319,13 +355,16 @@ class ReleaseReadinessResponse(BaseModel):
     overall_score: float
     status: str
 
+
 class EngineeringCostRequest(BaseModel):
     files: List[FileEntry]
+
 
 class CostMetric(BaseModel):
     module: str
     maintenance_cost: str
     reason: str
+
 
 class EngineeringCostResponse(BaseModel):
     maintenance_cost_level: str
@@ -335,3 +374,268 @@ class EngineeringCostResponse(BaseModel):
     support_cost_level: str
     module_breakdown: List[CostMetric]
 
+
+# --- Bug Intelligence Engine Models ---
+
+class BugIntelligenceRequest(BaseModel):
+    files: List[FileEntry]
+
+
+class FileRisk(BaseModel):
+    file: str
+    risk_score: int
+    risk_level: str
+    confidence: int
+    reasons: List[str]
+    metrics: Dict[str, Any]
+
+
+class RepositoryAnalysis(BaseModel):
+    overall_risk_score: int
+    risk_level: str
+    files_analyzed: int
+    issues_found: int
+    critical_issues: int
+    high_risk_files: List[str]
+    medium_risk_files: List[str]
+    low_risk_files: List[str]
+
+
+class CrossFileFinding(BaseModel):
+    issue_id: str
+    issue_type: str
+    severity: str
+    problem: str
+    files_involved: List[str]
+    affected_functions: List[str]
+    recommended_fix: str
+    estimated_fix_effort: str
+    security_risk: str
+    code_duplication_score: float
+
+
+class FailureChain(BaseModel):
+    failure_point: str
+    failure_type: str
+    direct_impact: List[str]
+    secondary_impact: List[str]
+    business_impact: str
+    recovery_time_estimate: str
+    cascading_risk: str
+    mitigation: str
+
+
+class CriticalPath(BaseModel):
+    path: str
+    sequence: List[str]
+    single_points_of_failure: List[str]
+    overall_reliability: str
+
+
+class RootCause(BaseModel):
+    issue: str
+    root_cause: str
+    affected_files: List[str]
+    recommended_fix: str
+
+
+class HealthScore(BaseModel):
+    security_score: float
+    performance_score: float
+    complexity_score: float
+    maintainability_score: float
+    testing_score: float
+    architecture_score: float
+    overall_engineering_health: float
+
+
+class Recommendation(BaseModel):
+    priority: str
+    title: str
+    description: str
+    estimated_effort: str
+    business_impact: str
+
+
+class BugIntelligenceResponse(BaseModel):
+    repository_analysis: RepositoryAnalysis
+    file_risks: List[FileRisk]
+    cross_file_findings: List[CrossFileFinding]
+    failure_propagation: List[FailureChain]
+    root_causes: List[RootCause]
+    health_scores: HealthScore
+    recommendations: List[Recommendation]
+
+
+class RepositoryScanRequest(BaseModel):
+    files: List[FileEntry]
+
+
+class ModuleAnalysis(BaseModel):
+    total_modules: int
+    modules_with_tests: int
+    modules_without_tests: int
+    average_test_coverage: float
+    most_complex_modules: List[str]
+    most_stable_modules: List[str]
+
+
+class APIEndpoint(BaseModel):
+    path: str
+    method: str
+    file: str
+    dependencies: List[str]
+
+
+class DatabaseAccess(BaseModel):
+    files_with_db_operations: List[str]
+    tables_entities: List[str]
+    missing_indexes: List[str]
+
+
+class EnvironmentVariables(BaseModel):
+    detected: List[str]
+    hardcoded_secrets: List[str]
+
+
+class RepositoryScanResponse(BaseModel):
+    repository_structure: Dict[str, Any]
+    module_analysis: ModuleAnalysis
+    api_endpoints: List[APIEndpoint]
+    database_access: DatabaseAccess
+    environment_variables: EnvironmentVariables
+    shared_utilities: Dict[str, List[str]]
+
+
+class FailurePropagationRequest(BaseModel):
+    files: List[FileEntry]
+    traversal_data: Dict[str, Any]
+
+
+class FailurePropagationResponse(BaseModel):
+    failure_chains: List[FailureChain]
+    critical_paths: List[CriticalPath]
+    recommendations: List[Recommendation]
+
+
+class CrossFileBugRequest(BaseModel):
+    files: List[FileEntry]
+    traversal_data: Dict[str, Any]
+
+
+class CrossFileBugResponse(BaseModel):
+    findings: List[CrossFileFinding]
+    summary: Dict[str, Any]
+
+
+# --- Trend Analysis Models ---
+
+class TrendAnalysisRequest(BaseModel):
+    scan_history: List[Dict[str, Any]]
+
+
+class HealthTrend(BaseModel):
+    metric: str
+    current: float
+    previous: float
+    change: str
+    trend: str
+
+
+class TrendSummary(BaseModel):
+    overall_improvement: str
+    risk_score_change: int
+    health_score_change: float
+    issue_reduction: int
+    time_period: str
+
+
+class RiskDistribution(BaseModel):
+    critical_issues: Dict[str, Any]
+    high_issues: Dict[str, Any]
+    medium_issues: Dict[str, Any]
+    low_issues: Dict[str, Any]
+
+
+class TrendPrediction(BaseModel):
+    next_scan_risk_score: int
+    expected_health_score: float
+    time_to_critical: str
+    recommendations: List[str]
+
+
+class TrendAnalysisResponse(BaseModel):
+    trend_summary: TrendSummary
+    health_trends: List[HealthTrend]
+    risk_distribution: RiskDistribution
+    improvement_areas: List[str]
+    regression_areas: List[str]
+    predictions: TrendPrediction
+
+
+# --- Team Aggregation Models ---
+
+class TeamAggregationRequest(BaseModel):
+    files: List[FileEntry]
+    team_mapping: Dict[str, str]
+
+
+class TeamAnalysis(BaseModel):
+    team_name: str
+    files: List[str]
+    risk_score: int
+    health_score: float
+    critical_issues: int
+    high_issues: int
+    medium_issues: int
+    top_issues: List[str]
+    recommendations: List[str]
+
+
+class TeamSummary(BaseModel):
+    total_teams: int
+    average_risk_score: float
+    average_health_score: float
+    total_critical_issues: int
+    total_high_issues: int
+    team_with_highest_risk: str
+    team_with_lowest_risk: str
+
+
+class TeamAggregationResponse(BaseModel):
+    teams: List[TeamAnalysis]
+    summary: TeamSummary
+
+
+# --- Auto Remediation Models ---
+
+class AutoRemediationRequest(BaseModel):
+    files: List[FileEntry]
+    issues: List[Dict[str, Any]]
+
+
+class FixSuggestion(BaseModel):
+    issue_id: str
+    file: str
+    issue_type: str
+    current_code: str
+    suggested_fix: str
+    fix_type: str
+    confidence: int
+    estimated_effort: str
+    risk_reduction: str
+
+
+class RemediationSummary(BaseModel):
+    total_fixes: int
+    critical_fixes: int
+    high_fixes: int
+    medium_fixes: int
+    total_effort: str
+    estimated_risk_reduction: str
+    auto_fixable: bool
+
+
+class AutoRemediationResponse(BaseModel):
+    fixes: List[FixSuggestion]
+    summary: RemediationSummary

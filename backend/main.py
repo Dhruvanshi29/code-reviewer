@@ -39,7 +39,14 @@ from models import (
     MigrationPlannerRequest, MigrationPlannerResponse,
     RefactoringSimulatorRequest, RefactoringSimulatorResponse,
     ReleaseReadinessRequest, ReleaseReadinessResponse,
-    EngineeringCostRequest, EngineeringCostResponse
+    EngineeringCostRequest, EngineeringCostResponse,
+    BugIntelligenceRequest, BugIntelligenceResponse,
+    RepositoryScanRequest, RepositoryScanResponse,
+    FailurePropagationRequest, FailurePropagationResponse,
+    CrossFileBugRequest, CrossFileBugResponse,
+    TrendAnalysisRequest, TrendAnalysisResponse,
+    TeamAggregationRequest, TeamAggregationResponse,
+    AutoRemediationRequest, AutoRemediationResponse
 )
 from platform_db import init_platform_db
 from platform_router import router as platform_router
@@ -68,6 +75,13 @@ from services.risk_heatmap import RiskHeatmapEngine
 from services.onboarding_assistant import OnboardingAssistantEngine
 from services.groq_config import DEFAULT_GROQ_MODEL
 from services.security_foundation import redact_sensitive_content, sanitize_files_for_llm
+from services.bug_intelligence_engine import BugIntelligenceEngine
+from services.repository_scanner import RepositoryScanner
+from services.failure_analysis import FailurePropagationAnalyzer
+from services.cross_file_bug_engine import CrossFileBugEngine
+from services.trend_analyzer import TrendAnalyzer
+from services.team_aggregator import TeamAggregator
+from services.auto_remediation_engine import AutoRemediationEngine
 
 load_dotenv()
 settings = get_settings()
@@ -415,6 +429,62 @@ def repo_engineering_cost(request: EngineeringCostRequest):
     try:
         result = EngineeringCostEngine.analyze_cost(request.files)
         return EngineeringCostResponse(**result)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+
+@app.post("/repo/bug-intelligence", response_model=BugIntelligenceResponse)
+def repo_bug_intelligence(request: BugIntelligenceRequest):
+    try:
+        result = BugIntelligenceEngine.analyze_repository(request.files)
+        return BugIntelligenceResponse(**result)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+
+@app.post("/repo/scan", response_model=RepositoryScanResponse)
+def repo_scan(request: RepositoryScanRequest):
+    try:
+        result = RepositoryScanner.scan_repository(request.files)
+        return RepositoryScanResponse(**result)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+
+@app.post("/repo/failure-propagation", response_model=FailurePropagationResponse)
+def repo_failure_propagation(request: FailurePropagationRequest):
+    try:
+        result = FailurePropagationAnalyzer.analyze_propagation(request.files, request.traversal_data)
+        return FailurePropagationResponse(**result)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+
+@app.post("/repo/cross-file-bugs", response_model=CrossFileBugResponse)
+def repo_cross_file_bugs(request: CrossFileBugRequest):
+    try:
+        result = CrossFileBugEngine.analyze_cross_file_issues(request.files, request.traversal_data)
+        return CrossFileBugResponse(**result)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+
+@app.post("/repo/trend-analysis", response_model=TrendAnalysisResponse)
+def repo_trend_analysis(request: TrendAnalysisRequest):
+    try:
+        result = TrendAnalyzer.analyze_trends(request.scan_history)
+        return TrendAnalysisResponse(**result)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+
+@app.post("/repo/team-aggregation", response_model=TeamAggregationResponse)
+def repo_team_aggregation(request: TeamAggregationRequest):
+    try:
+        result = TeamAggregator.aggregate_by_team(request.files, request.team_mapping)
+        return TeamAggregationResponse(**result)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+
+@app.post("/repo/auto-remediation", response_model=AutoRemediationResponse)
+def repo_auto_remediation(request: AutoRemediationRequest):
+    try:
+        result = AutoRemediationEngine.suggest_fixes(request.files, request.issues)
+        return AutoRemediationResponse(**result)
     except Exception as e:
         raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 

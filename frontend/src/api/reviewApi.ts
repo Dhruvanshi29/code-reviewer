@@ -60,6 +60,42 @@ export const getEngineeringCost = async (files: any[]) => {
   return data
 }
 
+// Bug Intelligence Engine Endpoints
+export const getBugIntelligence = async (files: any[]) => {
+  const { data } = await api.post('/repo/bug-intelligence', { files })
+  return data
+}
+
+export const scanRepository = async (files: any[]) => {
+  const { data } = await api.post('/repo/scan', { files })
+  return data
+}
+
+export const analyzeFailurePropagation = async (files: any[], traversalData: any) => {
+  const { data } = await api.post('/repo/failure-propagation', { files, traversal_data: traversalData })
+  return data
+}
+
+export const analyzeCrossFileBugs = async (files: any[], traversalData: any) => {
+  const { data } = await api.post('/repo/cross-file-bugs', { files, traversal_data: traversalData })
+  return data
+}
+
+export const analyzeTrends = async (scanHistory: any[]) => {
+  const { data } = await api.post('/repo/trend-analysis', { scan_history: scanHistory })
+  return data
+}
+
+export const aggregateByTeam = async (files: any[], teamMapping: any) => {
+  const { data } = await api.post('/repo/team-aggregation', { files, team_mapping: teamMapping })
+  return data
+}
+
+export const getAutoRemediation = async (files: any[], issues: any[]) => {
+  const { data } = await api.post('/repo/auto-remediation', { files, issues })
+  return data
+}
+
 export interface EvidenceRecord {
   source: string
   file_path: string

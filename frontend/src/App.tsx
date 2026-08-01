@@ -10,6 +10,10 @@ import DeadCodeExplorer from './pages/DeadCodeExplorer'
 import RootCauseExplorer from './pages/RootCauseExplorer'
 import RepositorySimulation from './pages/RepositorySimulation'
 import RepositoryHealthDashboard from './pages/RepositoryHealthDashboard'
+import BugIntelligenceDashboard from './pages/BugIntelligenceDashboard'
+import TrendAnalysisDashboard from './pages/TrendAnalysisDashboard'
+import TeamAggregationDashboard from './pages/TeamAggregationDashboard'
+import AutoRemediationDashboard from './pages/AutoRemediationDashboard'
 
 import ExecutiveEngineeringCenter from './pages/ExecutiveEngineeringCenter'
 import EngineeringTimeline from './pages/EngineeringTimeline'
@@ -41,6 +45,10 @@ export default function App() {
         <Route path="/root-cause" element={<RootCauseExplorer />} />
         <Route path="/simulation" element={<RepositorySimulation />} />
         <Route path="/health" element={<RepositoryHealthDashboard />} />
+        <Route path="/bug-intelligence" element={<BugIntelligenceDashboard />} />
+        <Route path="/trend-analysis" element={<TrendAnalysisDashboard />} />
+        <Route path="/team-aggregation" element={<TeamAggregationDashboard />} />
+        <Route path="/auto-remediation" element={<AutoRemediationDashboard />} />
         
         <Route path="/executive-v2" element={<ExecutiveEngineeringCenter />} />
         <Route path="/timeline" element={<EngineeringTimeline />} />

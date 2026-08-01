@@ -7,4 +7,12 @@ export default defineConfig({
   css: {
     postcss: './postcss.config.js',
   },
+  server: {
+    proxy: {
+      '/api': {
+        target: 'https://code-reviewer-h1tn.onrender.com',
+        changeOrigin: true,
+      },
+    },
+  },
 })

@@ -9,7 +9,7 @@ class AppSettings(BaseModel):
     environment: str = Field(default=os.getenv("APP_ENV", "development"))
     groq_api_key: str = Field(default=os.getenv("GROQ_API_KEY", ""))
     groq_model: str = Field(default=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"))
-    cors_origins: list[str] = Field(default_factory=lambda: [origin.strip() for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if origin.strip()])
+    cors_origins: list[str] = Field(default_factory=lambda: [origin.strip() for origin in os.getenv("CORS_ORIGINS", "https://code-reviewer-iota-neon.vercel.app").split(",") if origin.strip()])
     rate_limit_per_minute: int = Field(default=int(os.getenv("RATE_LIMIT_PER_MINUTE", "120")))
 
     @property
