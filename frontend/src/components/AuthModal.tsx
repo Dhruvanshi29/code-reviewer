@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Mail, Lock, Loader2, LogIn, AlertCircle, AlertTriangle } from 'lucide-react'
+import { X, Mail, Lock, Loader2, LogIn, AlertCircle, AlertTriangle, Eye, EyeOff, Sparkles } from 'lucide-react'
 
 interface AuthModalProps {
   isOpen: boolean
@@ -9,103 +9,74 @@ interface AuthModalProps {
 }
 
 export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
-  const [isSignUp, setIsSignUp] = useState(false)
+  const [mode, setMode] = useState<'signin' | 'signup' | 'reset'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
 
+  const reset = () => { setError(null); setMessage(null) }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
-    setError(null)
-    setMessage(null)
+    reset()
 
     try {
-      if (isSignUp) {
-        const { error: signUpError } = await supabase.auth.signUp({
-          email,
-          password,
-        })
-        if (signUpError) throw signUpError
-        setMessage('Registration successful! You can now log in.')
-        setIsSignUp(false)
-      } else {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        })
-        if (signInError) throw signInError
+      if (mode === 'signup') {
+        const { error: err } = await supabase.auth.signUp({ email, password })
+        if (err) throw err
+        setMessage('Check your email to confirm your account, then sign in.')
+        setMode('signin')
+      } else if (mode === 'signin') {
+        const { error: err } = await supabase.auth.signInWithPassword({ email, password })
+        if (err) throw err
         onClose()
+      } else {
+        const { error: err } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: `${window.location.origin}/app`,
+        })
+        if (err) throw err
+        setMessage('Password reset email sent. Check your inbox.')
       }
     } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : 'An error occurred during authentication'
-      setError(errorMessage)
-      // Don't close modal on error - let user try again
+      setError(err instanceof Error ? err.message : 'Authentication failed')
     } finally {
       setLoading(false)
     }
   }
 
-  const handleSupabaseSetup = () => {
-    setMessage('Supabase is not configured. Please set up your Supabase credentials in .env.local file.')
-    setError(null)
-  }
-
-  // Check if Supabase is properly configured
   if (!isSupabaseConfigured) {
     return (
       <AnimatePresence>
         {isOpen && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className="absolute inset-0 bg-black/70 backdrop-blur-md" />
             <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={onClose}
-              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative w-full max-w-md bg-[#080812] border border-gray-800 rounded-2xl shadow-2xl overflow-hidden p-6"
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              className="relative w-full max-w-md glass-strong rounded-2xl p-7"
             >
-              <button
-                onClick={onClose}
-                className="absolute top-4 right-4 text-gray-400 hover:text-white transition-colors"
-              >
-                <X size={20} />
+              <button onClick={onClose} className="absolute top-4 right-4 text-gray-500 hover:text-white transition-colors p-1 rounded-lg hover:bg-white/5">
+                <X size={18} />
               </button>
-
-              <div className="text-center mb-8">
-                <div className="w-12 h-12 bg-amber-500/20 rounded-xl mx-auto flex items-center justify-center mb-4">
-                  <AlertTriangle size={24} className="text-amber-500" />
+              <div className="text-center mb-6">
+                <div className="w-12 h-12 bg-amber-500/10 border border-amber-500/20 rounded-xl mx-auto flex items-center justify-center mb-4">
+                  <AlertTriangle size={22} className="text-amber-400" />
                 </div>
-                <h2 className="text-2xl font-bold text-white mb-2">
-                  Supabase Not Configured
-                </h2>
-                <p className="text-gray-400 text-sm">
-                  Please configure your Supabase credentials to enable authentication.
-                </p>
+                <h2 className="text-xl font-bold text-white mb-2">Supabase Not Configured</h2>
+                <p className="text-gray-400 text-sm">Set up your Supabase credentials to enable authentication.</p>
               </div>
-
-              <div className="bg-amber-500/10 border border-amber-500/20 text-amber-400 text-sm p-4 rounded-lg mb-6">
-                <p className="mb-2 font-semibold">To enable authentication:</p>
-                <ol className="text-xs space-y-2 text-amber-300/80">
-                  <li>1. Create a project at <a href="https://supabase.com" target="_blank" rel="noopener noreferrer" className="underline hover:text-amber-300">supabase.com</a></li>
-                  <li>2. Copy your project URL and anon key</li>
-                  <li>3. Update <code className="bg-amber-900/30 px-1.5 py-0.5 rounded">.env.local</code> with your credentials</li>
-                </ol>
+              <div className="bg-amber-500/8 border border-amber-500/20 text-amber-300 text-xs p-4 rounded-xl mb-5 space-y-1.5">
+                <p className="font-semibold text-amber-400 mb-2">To enable authentication:</p>
+                <p>1. Create a project at <a href="https://supabase.com" target="_blank" rel="noopener noreferrer" className="underline hover:text-amber-200">supabase.com</a></p>
+                <p>2. Copy your project URL and anon key</p>
+                <p>3. Add to <code className="bg-amber-900/30 px-1.5 py-0.5 rounded">.env.local</code></p>
               </div>
-
-              <button
-                onClick={onClose}
-                className="w-full bg-primary-600 hover:bg-primary-500 text-white font-semibold py-2.5 rounded-xl transition-colors flex items-center justify-center gap-2"
-              >
-                Close
-              </button>
+              <button onClick={onClose} className="btn-primary w-full">Close</button>
             </motion.div>
           </div>
         )}
@@ -113,112 +84,114 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
     )
   }
 
+  const titles = { signin: 'Welcome Back', signup: 'Create Account', reset: 'Reset Password' }
+  const subtitles = { signin: 'Sign in to save your review history.', signup: 'Join thousands of developers.', reset: 'We\'ll send you a reset link.' }
+
   return (
     <AnimatePresence>
       {isOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className="absolute inset-0 bg-black/70 backdrop-blur-md" />
+
           <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-          />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
+            initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="relative w-full max-w-md bg-[#080812] border border-gray-800 rounded-2xl shadow-2xl overflow-hidden p-6"
+            exit={{ opacity: 0, scale: 0.9, y: 20 }}
+            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+            className="relative w-full max-w-md glass-strong rounded-2xl overflow-hidden"
           >
-            <button
-              onClick={onClose}
-              className="absolute top-4 right-4 text-gray-400 hover:text-white transition-colors"
-            >
-              <X size={20} />
-            </button>
+            {/* Top gradient bar */}
+            <div className="h-1 w-full bg-gradient-to-r from-indigo-500 via-violet-500 to-cyan-500" />
 
-            <div className="text-center mb-8">
-              <div className="w-12 h-12 bg-gradient-to-br from-primary-500 to-violet-500 rounded-xl mx-auto flex items-center justify-center mb-4">
-                <LogIn size={24} className="text-white" />
-              </div>
-              <h2 className="text-2xl font-bold text-white mb-2">
-                {isSignUp ? 'Create an Account' : 'Welcome Back'}
-              </h2>
-              <p className="text-gray-400 text-sm">
-                Sign in to save your code review history to the cloud.
-              </p>
-            </div>
+            <div className="p-7">
+              <button onClick={onClose} className="absolute top-5 right-5 text-gray-500 hover:text-white transition-colors p-1.5 rounded-lg hover:bg-white/5">
+                <X size={16} />
+              </button>
 
-            {error && (
-              <div className="bg-red-500/10 border border-red-500/20 text-red-400 text-sm p-3 rounded-lg mb-4 flex items-center gap-2">
-                <AlertCircle size={16} className="flex-shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-            
-            {message && (
-              <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm p-3 rounded-lg mb-4 text-center">
-                {message}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1.5">Email</label>
-                <div className="relative">
-                  <Mail size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={e => setEmail(e.target.value)}
-                    className="w-full bg-gray-900 border border-gray-800 text-white rounded-xl pl-10 pr-4 py-2.5 focus:outline-none focus:border-primary-500 transition-colors"
-                    placeholder="you@example.com"
-                  />
+              <div className="text-center mb-7">
+                <div className="w-12 h-12 bg-gradient-to-br from-indigo-500 to-violet-600 rounded-xl mx-auto flex items-center justify-center mb-4 shadow-lg shadow-indigo-500/30">
+                  {mode === 'reset' ? <Mail size={22} className="text-white" /> : <LogIn size={22} className="text-white" />}
                 </div>
+                <h2 className="text-2xl font-bold text-white mb-1">{titles[mode]}</h2>
+                <p className="text-gray-400 text-sm">{subtitles[mode]}</p>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1.5">Password</label>
-                <div className="relative">
-                  <Lock size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
-                  <input
-                    type="password"
-                    required
-                    value={password}
-                    onChange={e => setPassword(e.target.value)}
-                    className="w-full bg-gray-900 border border-gray-800 text-white rounded-xl pl-10 pr-4 py-2.5 focus:outline-none focus:border-primary-500 transition-colors"
-                    placeholder="••••••••"
-                  />
+
+              <AnimatePresence mode="wait">
+                {error && (
+                  <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                    className="bg-red-500/10 border border-red-500/20 text-red-400 text-sm p-3 rounded-xl mb-4 flex items-center gap-2">
+                    <AlertCircle size={15} className="flex-shrink-0" />{error}
+                  </motion.div>
+                )}
+                {message && (
+                  <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
+                    className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm p-3 rounded-xl mb-4 flex items-center gap-2">
+                    <Sparkles size={15} className="flex-shrink-0" />{message}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-300 mb-1.5">Email</label>
+                  <div className="relative">
+                    <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" />
+                    <input
+                      type="email" required value={email} onChange={e => setEmail(e.target.value)}
+                      className="w-full bg-white/5 border border-white/10 text-white rounded-xl pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:border-indigo-500/60 focus:bg-white/8 transition-all placeholder-gray-600"
+                      placeholder="you@example.com"
+                    />
+                  </div>
                 </div>
+
+                {mode !== 'reset' && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-300 mb-1.5">Password</label>
+                    <div className="relative">
+                      <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" />
+                      <input
+                        type={showPassword ? 'text' : 'password'} required value={password} onChange={e => setPassword(e.target.value)}
+                        className="w-full bg-white/5 border border-white/10 text-white rounded-xl pl-10 pr-10 py-2.5 text-sm focus:outline-none focus:border-indigo-500/60 focus:bg-white/8 transition-all placeholder-gray-600"
+                        placeholder="••••••••" minLength={6}
+                      />
+                      <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-300 transition-colors">
+                        {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {mode === 'signin' && (
+                  <div className="text-right">
+                    <button type="button" onClick={() => { setMode('reset'); reset() }} className="text-xs text-indigo-400 hover:text-indigo-300 transition-colors">
+                      Forgot password?
+                    </button>
+                  </div>
+                )}
+
+                <button type="submit" disabled={loading} className="btn-primary w-full flex items-center justify-center gap-2 mt-2">
+                  {loading && <Loader2 size={15} className="animate-spin" />}
+                  {mode === 'signin' ? 'Sign In' : mode === 'signup' ? 'Create Account' : 'Send Reset Link'}
+                </button>
+              </form>
+
+              <div className="mt-5 text-center space-y-2">
+                {mode === 'signin' && (
+                  <button onClick={() => { setMode('signup'); reset() }} className="text-sm text-gray-400 hover:text-indigo-300 transition-colors">
+                    Don't have an account? <span className="text-indigo-400 font-semibold">Sign up</span>
+                  </button>
+                )}
+                {mode === 'signup' && (
+                  <button onClick={() => { setMode('signin'); reset() }} className="text-sm text-gray-400 hover:text-indigo-300 transition-colors">
+                    Already have an account? <span className="text-indigo-400 font-semibold">Sign in</span>
+                  </button>
+                )}
+                {mode === 'reset' && (
+                  <button onClick={() => { setMode('signin'); reset() }} className="text-sm text-indigo-400 hover:text-indigo-300 transition-colors">
+                    ← Back to sign in
+                  </button>
+                )}
               </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full bg-primary-600 hover:bg-primary-500 text-white font-semibold py-2.5 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed mt-2"
-              >
-                {loading && <Loader2 size={16} className="animate-spin" />}
-                {isSignUp ? 'Sign Up' : 'Sign In'}
-              </button>
-            </form>
-
-            <div className="mt-6 text-center">
-              <button
-                onClick={() => setIsSignUp(!isSignUp)}
-                className="text-primary-400 hover:text-primary-300 text-sm transition-colors"
-              >
-                {isSignUp ? 'Already have an account? Sign in' : "Don't have an account? Sign up"}
-              </button>
-            </div>
-
-            {/* Supabase setup hint */}
-            <div className="mt-6 pt-6 border-t border-gray-800">
-              <button
-                onClick={handleSupabaseSetup}
-                className="text-xs text-gray-500 hover:text-gray-300 transition-colors w-full"
-              >
-                Need to configure Supabase?
-              </button>
             </div>
           </motion.div>
         </div>

@@ -6,7 +6,9 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, declarative_base, sessionmaker
 
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./codespectra_platform.db")
+_raw_db_url = os.getenv("DATABASE_URL", "sqlite:///./codespectra_platform.db")
+# Supabase / Render provide postgres:// but SQLAlchemy requires postgresql://
+DATABASE_URL = _raw_db_url.replace("postgres://", "postgresql://", 1)
 
 engine = create_engine(
     DATABASE_URL,

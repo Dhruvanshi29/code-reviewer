@@ -3,10 +3,11 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import Editor, { DiffEditor, type OnMount } from '@monaco-editor/react'
 import type * as Monaco from 'monaco-editor'
+import JSZip from 'jszip'
 import {
   Code2, Play, RefreshCw, ArrowLeft, Columns,
   ChevronDown, AlertCircle, History,
-  Sun, Moon, Upload, LogIn, LogOut, MessageSquare, ListTodo, Settings, GitBranch
+  Upload, LogIn, LogOut, MessageSquare, ListTodo, Settings, GitBranch, FolderOpen, FileArchive
 } from 'lucide-react'
 
 import { useReviewStore } from '../store/reviewStore'
@@ -38,9 +39,9 @@ export default function AppPage() {
   const navigate = useNavigate()
   const {
     code, language, review, isLoading, fixedCode, showComparison, error,
-    darkMode, showHistory, user, files, customInstructions,
+    showHistory, user, files, customInstructions,
     setCode, setLanguage, setReview, setLoading, setShowComparison, setError, reset,
-    toggleDarkMode, toggleHistory, addToHistory, setHighlightLine, setUser, setFiles, setCustomInstructions, setFixedCode
+    toggleHistory, addToHistory, setHighlightLine, setUser, setFiles, setCustomInstructions, setFixedCode
   } = useReviewStore()
 
   const [isDragging, setIsDragging] = useState(false)
@@ -55,7 +56,6 @@ export default function AppPage() {
   const monacoRef = useRef<typeof Monaco | null>(null)
 
   const monacoLang = LANGUAGES.find(l => l.value === language)?.monacoLang || 'python'
-  const editorTheme = 'vs-dark' // Keep it always dark for sleek UI
 
   // Supabase Auth Listener
   useEffect(() => {
@@ -179,10 +179,55 @@ export default function AppPage() {
     }
   }
 
-  const bgClass = darkMode ? 'bg-[#080812]' : 'bg-[#fafafe]'
-  const panelBorderClass = darkMode ? 'border-gray-800' : 'border-gray-200'
-  const panelHeaderClass = darkMode ? 'bg-[#0c0c16] border-gray-800' : 'bg-white border-gray-100'
-  const textMuted = darkMode ? 'text-gray-400' : 'text-gray-500'
+  const [showUploadMenu, setShowUploadMenu] = useState(false)
+
+  const handleZipUpload = async (file: File) => {
+    try {
+      const zip = await JSZip.loadAsync(file)
+      const uploadedFiles: typeof files = []
+      const textExts = ['.py', '.js', '.ts', '.tsx', '.jsx', '.java', '.go', '.rs', '.cpp', '.c', '.cs', '.rb', '.php', '.swift', '.kt', '.md', '.txt', '.json', '.yaml', '.yml', '.toml', '.env', '.sh', '.css', '.html']
+      for (const [name, zipEntry] of Object.entries(zip.files)) {
+        if (!zipEntry.dir && textExts.some(ext => name.toLowerCase().endsWith(ext))) {
+          const content = await zipEntry.async('string')
+          uploadedFiles.push({ name: name.split('/').pop() || name, content })
+        }
+      }
+      if (uploadedFiles.length > 0) {
+        setFiles([...files, ...uploadedFiles])
+        setCode(uploadedFiles[0].content)
+        setLanguage(getLangFromExt(uploadedFiles[0].name).value)
+        reset()
+      }
+    } catch {
+      setError('Failed to read zip file.')
+    }
+  }
+
+  const handleFolderUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files
+    if (!fileList) return
+    const uploadedFiles: typeof files = []
+    for (let i = 0; i < fileList.length; i++) {
+      const file = fileList[i]
+      try {
+        const content = await file.text()
+        uploadedFiles.push({ name: file.name, content })
+      } catch { /* skip binary files */ }
+    }
+    if (uploadedFiles.length > 0) {
+      setFiles([...files, ...uploadedFiles])
+      setCode(uploadedFiles[0].content)
+      setLanguage(getLangFromExt(uploadedFiles[0].name).value)
+      reset()
+    }
+    e.target.value = ''
+    setShowUploadMenu(false)
+  }
+
+  const bgClass = 'bg-[#020008]'
+  const panelBorderClass = 'border-white/8'
+  const panelHeaderClass = 'bg-[#0a0818] border-white/8'
+  const textMuted = 'text-gray-400'
 
   return (
     <div className={`h-screen flex flex-col overflow-hidden ${bgClass} w-full`}>
@@ -191,63 +236,89 @@ export default function AppPage() {
       <GitHubImportModal isOpen={isGithubOpen} onClose={() => setIsGithubOpen(false)} />
 
       {/* ══════════ TOP BAR ══════════ */}
-      <div className="navbar-glass flex-shrink-0 px-3 md:px-4 py-2 md:py-3 flex items-center gap-2 md:gap-3 z-40 border-b border-gray-800 overflow-x-auto">
-        <button onClick={() => navigate('/')} className={`p-1.5 md:p-2 rounded-lg transition-colors ${darkMode ? 'hover:bg-gray-800 text-gray-400' : 'hover:bg-gray-100 text-gray-500'}`}>
-          <ArrowLeft size={14} md:size={16} />
+      <div className="navbar-glass flex-shrink-0 px-3 md:px-4 py-2 md:py-3 flex items-center gap-2 md:gap-3 z-40 border-b border-white/8 overflow-x-auto">
+        <button onClick={() => navigate('/')} className="p-1.5 md:p-2 rounded-lg transition-colors hover:bg-white/5 text-gray-400 hover:text-white">
+          <ArrowLeft size={16} />
         </button>
 
-        <div className="flex items-center gap-1.5 md:gap-2 flex-shrink-0">
-          <div className="w-5 h-5 md:w-7 md:h-7 rounded-lg bg-gradient-to-br from-primary-500 to-violet-500 flex items-center justify-center shadow">
-            <Code2 size={12} md:size={14} className="text-white" />
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow shadow-indigo-500/30">
+            <Code2 size={13} className="text-white" />
           </div>
-          <span className={`font-black text-xs md:text-sm hidden sm:block ${darkMode ? 'text-white' : 'text-gray-800'}`}>
-            CodeSpectra <span className="text-primary-400 text-[10px] md:text-xs">AI</span>
+          <span className="font-black text-sm hidden sm:block text-white">
+            CodeSpectra <span className="gradient-text text-xs">AI</span>
           </span>
         </div>
 
-        <div className={`h-4 w-px mx-1 hidden sm:block ${darkMode ? 'bg-gray-700' : 'bg-gray-200'}`} />
+        <div className="h-4 w-px mx-1 hidden sm:block bg-white/10" />
 
         <div className="relative flex-shrink-0">
-          <select value={language} onChange={e => setLanguage(e.target.value)} className={`appearance-none pl-2 pr-6 py-1 text-xs md:text-sm font-semibold rounded-lg border cursor-pointer focus:outline-none ${darkMode ? 'bg-gray-800 border-gray-700 text-gray-200' : 'bg-white border-gray-200 text-gray-700'}`}>
+          <select value={language} onChange={e => setLanguage(e.target.value)} className="appearance-none pl-2 pr-6 py-1 text-xs font-semibold rounded-lg border cursor-pointer focus:outline-none bg-white/5 border-white/10 text-gray-200 hover:bg-white/8 transition-colors">
             {LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
           </select>
-          <ChevronDown size={10} md:size={12} className={`absolute right-1.5 md:right-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${textMuted}`} />
+          <ChevronDown size={10} className="absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-500" />
         </div>
 
-        <button onClick={() => setIsGithubOpen(true)} className={`text-xs md:text-sm font-medium px-2 md:px-2.5 py-1 md:py-1.5 rounded-lg transition-colors flex items-center gap-1 md:gap-1.5 ${darkMode ? 'text-gray-400 hover:text-white hover:bg-gray-800' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-100'}`}>
-          <GitBranch size={11} md:size={13} /> <span className="hidden sm:inline">Import</span>
+        <button onClick={() => setIsGithubOpen(true)} className="text-xs font-medium px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 text-gray-400 hover:text-white hover:bg-white/5">
+          <GitBranch size={12} /> <span className="hidden sm:inline">Import</span>
         </button>
 
+        {/* Upload Menu */}
+        <div className="relative flex-shrink-0">
+          <button onClick={() => setShowUploadMenu(!showUploadMenu)} className="text-xs font-medium px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 text-gray-400 hover:text-white hover:bg-white/5">
+            <Upload size={12} /> <span className="hidden sm:inline">Upload</span> <ChevronDown size={10} />
+          </button>
+          <AnimatePresence>
+            {showUploadMenu && (
+              <motion.div
+                initial={{ opacity: 0, y: -8, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -8, scale: 0.95 }}
+                className="absolute top-full left-0 mt-1 glass-strong rounded-xl border border-white/10 overflow-hidden z-50 min-w-[160px]"
+              >
+                <label className="flex items-center gap-2.5 px-4 py-2.5 text-xs text-gray-300 hover:bg-white/5 cursor-pointer transition-colors">
+                  <FolderOpen size={13} className="text-indigo-400" />
+                  Upload Folder
+                  <input type="file" className="hidden" multiple onChange={handleFolderUpload}
+                    // @ts-expect-error webkitdirectory is non-standard
+                    webkitdirectory="true" directory="true"
+                  />
+                </label>
+                <label className="flex items-center gap-2.5 px-4 py-2.5 text-xs text-gray-300 hover:bg-white/5 cursor-pointer transition-colors">
+                  <FileArchive size={13} className="text-violet-400" />
+                  Upload ZIP
+                  <input type="file" className="hidden" accept=".zip" onChange={e => { const f = e.target.files?.[0]; if (f) handleZipUpload(f); setShowUploadMenu(false); e.target.value = '' }} />
+                </label>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
         <div className="ml-auto flex items-center gap-1.5 md:gap-2 flex-shrink-0">
-          {/* Auth Button */}
           {user ? (
-            <button onClick={() => supabase.auth.signOut()} title="Sign Out" className={`p-1.5 md:p-2 rounded-lg transition-colors ${darkMode ? 'text-emerald-400 hover:bg-gray-800' : 'text-emerald-600 hover:bg-gray-100'}`}>
-              <LogOut size={13} md:size={15} />
+            <button onClick={() => supabase.auth.signOut()} title="Sign Out" className="p-1.5 rounded-lg transition-colors text-emerald-400 hover:bg-white/5">
+              <LogOut size={14} />
             </button>
           ) : (
-            <button onClick={() => setIsAuthOpen(true)} className={`flex items-center gap-1 md:gap-1.5 text-xs md:text-sm font-semibold px-2 md:px-3 py-1 md:py-1.5 rounded-lg transition-colors border ${darkMode ? 'border-primary-500/30 text-primary-400 hover:bg-primary-500/10' : 'border-primary-200 text-primary-600 hover:bg-primary-50'}`}>
-              <LogIn size={11} md:size={13} /> <span className="hidden sm:inline">Sign In</span>
+            <button onClick={() => setIsAuthOpen(true)} className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors border border-indigo-500/30 text-indigo-400 hover:bg-indigo-500/10">
+              <LogIn size={12} /> <span className="hidden sm:inline">Sign In</span>
             </button>
           )}
 
-          <button onClick={toggleHistory} className={`flex items-center gap-1 md:gap-1.5 text-xs md:text-sm font-semibold px-2 md:px-3 py-1 md:py-1.5 rounded-lg transition-all ${showHistory ? 'bg-primary-100 text-primary-600' : darkMode ? 'text-gray-400 hover:bg-gray-800' : 'text-gray-600 hover:bg-gray-50'}`}>
-            <History size={11} md:size={13} /> <span className="hidden sm:inline">History</span>
-          </button>
-
-          <button onClick={toggleDarkMode} className={`p-1.5 md:p-2 rounded-lg transition-all ${darkMode ? 'text-yellow-400 hover:bg-gray-800' : 'text-gray-500 hover:bg-gray-100'}`}>
-            {darkMode ? <Sun size={13} md:size={15} /> : <Moon size={13} md:size={15} />}
+          <button onClick={toggleHistory} className={`flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-all ${showHistory ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'text-gray-400 hover:bg-white/5'}`}>
+            <History size={12} /> <span className="hidden sm:inline">History</span>
           </button>
 
           {review && <ExportButtons />}
 
           {fixedCode && (
-            <button onClick={() => setShowComparison(!showComparison)} className={`flex items-center gap-1 md:gap-1.5 text-xs md:text-sm font-semibold px-2 md:px-3 py-1 md:py-2 rounded-lg transition-all ${showComparison ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : darkMode ? 'border border-gray-700 text-gray-400 hover:bg-gray-800' : 'border border-gray-200 text-gray-600'}`}>
-              <Columns size={11} md:size={13} /> <span className="hidden sm:inline">Compare</span>
+            <button onClick={() => setShowComparison(!showComparison)} className={`flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-all ${showComparison ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/25' : 'border border-white/10 text-gray-400 hover:bg-white/5'}`}>
+              <Columns size={12} /> <span className="hidden sm:inline">Compare</span>
             </button>
           )}
 
-          <button onClick={handleReview} disabled={isLoading || !code.trim()} className="btn-primary flex items-center gap-1 md:gap-2 text-xs md:text-sm py-1.5 md:py-2 px-3 md:px-4">
-            {isLoading ? <><RefreshCw size={12} md:size={14} className="animate-spin" />Analyzing...</> : <><Play size={12} md:size={14} />Review</>}
+          <button onClick={handleReview} disabled={isLoading || !code.trim()} className="btn-primary flex items-center gap-1.5 text-xs py-1.5 px-3.5">
+            {isLoading ? <><RefreshCw size={12} className="animate-spin" />Analyzing...</> : <><Play size={12} />Review</>}
           </button>
         </div>
       </div>
@@ -256,7 +327,7 @@ export default function AppPage() {
       <div className="flex-1 flex overflow-hidden w-full">
         
         {/* Left Sidebar: Multi-file Explorer */}
-        <div className={`hidden md:block w-48 flex-shrink-0 border-r flex flex-col ${darkMode ? 'border-gray-800 bg-[#0c0c16]' : 'border-gray-200 bg-gray-50'}`}>
+        <div className="hidden md:block w-48 flex-shrink-0 border-r flex flex-col border-white/8 bg-[#0a0818]">
           <FileExplorer />
         </div>
 
@@ -269,10 +340,11 @@ export default function AppPage() {
         >
           <AnimatePresence>
             {isDragging && (
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-primary-500/10 backdrop-blur-sm z-50 flex items-center justify-center border-2 border-dashed border-primary-500 m-4 rounded-2xl">
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-indigo-500/8 backdrop-blur-sm z-50 flex items-center justify-center border-2 border-dashed border-indigo-500/60 m-4 rounded-2xl">
                 <div className="text-center">
-                  <Upload size={32} className="text-primary-400 mx-auto mb-2" />
-                  <p className="text-primary-400 font-bold">Drop files or folder to review</p>
+                  <Upload size={32} className="text-indigo-400 mx-auto mb-2" />
+                  <p className="text-indigo-300 font-bold">Drop files to review</p>
+                  <p className="text-gray-500 text-xs mt-1">or use Upload menu for ZIP / folder</p>
                 </div>
               </motion.div>
             )}
@@ -280,12 +352,12 @@ export default function AppPage() {
 
           <div className={`px-4 py-2 border-b ${panelHeaderClass} flex items-center justify-between`}>
              <div className="flex items-center gap-2">
-                <span className={`text-xs font-semibold ${darkMode ? 'text-gray-300' : 'text-gray-600'}`}>
+                <span className="text-xs font-semibold text-gray-400">
                   {showComparison ? 'Diff View: Original vs Fixed' : 'Source Code'}
                 </span>
              </div>
              {!showComparison && (
-               <button onClick={() => { setCode(''); setFiles([]); reset() }} className={`text-xs ${textMuted} hover:text-red-400 transition-colors`}>
+               <button onClick={() => { setCode(''); setFiles([]); reset() }} className="text-xs text-gray-600 hover:text-red-400 transition-colors">
                  Clear All
                </button>
              )}
@@ -293,46 +365,21 @@ export default function AppPage() {
 
           <div className="flex-1">
             {showComparison && fixedCode ? (
-              <DiffEditor
-                height="100%"
-                language={monacoLang}
-                original={code}
-                modified={fixedCode}
-                theme={editorTheme}
-                options={{
-                  readOnly: true,
-                  minimap: { enabled: false },
-                  fontFamily: '"Fira Code", monospace',
-                  fontSize: 13,
-                  renderSideBySide: true, // Key feature: Side-by-side diff
-                  ignoreTrimWhitespace: false,
-                }}
+              <DiffEditor height="100%" language={monacoLang} original={code} modified={fixedCode} theme="vs-dark"
+                options={{ readOnly: true, minimap: { enabled: false }, fontFamily: '"JetBrains Mono", monospace', fontSize: 13, renderSideBySide: true, ignoreTrimWhitespace: false }}
               />
             ) : (
-              <Editor
-                height="100%"
-                language={monacoLang}
-                value={code}
-                onChange={(val) => setCode(val || '')}
-                theme={editorTheme}
-                onMount={handleEditorMount}
-                options={{
-                  fontSize: 13,
-                  fontFamily: '"Fira Code", monospace',
-                  minimap: { enabled: false },
-                  automaticLayout: true,
-                  padding: { top: 16 },
-                }}
+              <Editor height="100%" language={monacoLang} value={code} onChange={(val) => setCode(val || '')} theme="vs-dark" onMount={handleEditorMount}
+                options={{ fontSize: 13, fontFamily: '"JetBrains Mono", monospace', minimap: { enabled: false }, automaticLayout: true, padding: { top: 16 } }}
               />
             )}
           </div>
           
-          {/* Apply button overlay when in diff mode */}
           {showComparison && fixedCode && (
             <div className="absolute bottom-6 right-6 z-10">
               <button 
                 onClick={() => { setCode(fixedCode); setShowComparison(false); setFixedCode(null) }}
-                className="bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg px-6 py-3 rounded-xl font-bold flex items-center gap-2 transition-transform hover:scale-105"
+                className="bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 px-6 py-3 rounded-xl font-bold flex items-center gap-2 transition-all hover:scale-105"
               >
                 Accept Fixes
               </button>
@@ -340,45 +387,44 @@ export default function AppPage() {
           )}
         </div>
 
-        {/* Right Sidebar: AI Panel (Tabs: Analysis | Chat) */}
-        <div className={`w-full md:w-[400px] flex-shrink-0 flex flex-col overflow-hidden ${darkMode ? 'bg-[#0c0c16]' : 'bg-gray-50'}`}>
+        {/* Right Sidebar: AI Panel */}
+        <div className="w-full md:w-[400px] flex-shrink-0 flex flex-col overflow-hidden bg-[#0a0818]">
           <div className={`flex border-b ${panelBorderClass}`}>
             <button 
               onClick={() => setActiveTab('analysis')}
-              className={`flex-1 py-3 text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${activeTab === 'analysis' ? 'border-b-2 border-primary-500 text-primary-500' : textMuted}`}
+              className={`flex-1 py-3 text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${activeTab === 'analysis' ? 'border-b-2 border-indigo-500 text-indigo-400' : textMuted}`}
             >
-              <ListTodo size={14} /> Analysis
+              <ListTodo size={13} /> Analysis
             </button>
             <button 
               onClick={() => setActiveTab('chat')}
-              className={`flex-1 py-3 text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${activeTab === 'chat' ? 'border-b-2 border-primary-500 text-primary-500' : textMuted}`}
+              className={`flex-1 py-3 text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${activeTab === 'chat' ? 'border-b-2 border-indigo-500 text-indigo-400' : textMuted}`}
             >
-              <MessageSquare size={14} /> Chat
+              <MessageSquare size={13} /> Chat
             </button>
           </div>
 
           <div className="flex-1 overflow-y-auto relative">
             {activeTab === 'analysis' ? (
-              <div className="p-4 space-y-6">
+              <div className="p-4 space-y-5">
                 
-                {/* Custom Rules Settings */}
-                <div className={`rounded-xl border ${darkMode ? 'bg-gray-900/50 border-gray-800' : 'bg-white border-gray-200'} overflow-hidden`}>
+                <div className="rounded-xl border border-white/8 bg-white/3 overflow-hidden">
                   <button 
                     onClick={() => setShowSettings(!showSettings)}
-                    className="w-full px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-gray-400 hover:text-white transition-colors"
+                    className="w-full px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-gray-500 hover:text-gray-300 transition-colors"
                   >
-                    <div className="flex items-center gap-2"><Settings size={13}/> Custom Review Rules</div>
-                    <ChevronDown size={14} className={`transform transition-transform ${showSettings ? 'rotate-180' : ''}`} />
+                    <div className="flex items-center gap-2"><Settings size={12}/> Custom Review Rules</div>
+                    <ChevronDown size={13} className={`transform transition-transform ${showSettings ? 'rotate-180' : ''}`} />
                   </button>
                   <AnimatePresence>
                     {showSettings && (
                       <motion.div initial={{ height: 0 }} animate={{ height: 'auto' }} exit={{ height: 0 }} className="overflow-hidden">
-                        <div className="p-4 pt-0 border-t border-gray-800">
+                        <div className="p-4 pt-0 border-t border-white/5">
                           <textarea
                             value={customInstructions}
                             onChange={(e) => setCustomInstructions(e.target.value)}
                             placeholder="e.g. Focus strictly on performance. Ignore style."
-                            className={`w-full text-xs p-3 rounded-lg focus:outline-none resize-none h-20 ${darkMode ? 'bg-black text-gray-300 border border-gray-800 focus:border-primary-500' : 'bg-gray-50 border border-gray-200 focus:border-primary-400'}`}
+                            className="w-full text-xs p-3 rounded-lg focus:outline-none resize-none h-20 bg-black/30 text-gray-300 border border-white/8 focus:border-indigo-500/50 placeholder-gray-600"
                           />
                         </div>
                       </motion.div>
@@ -387,8 +433,8 @@ export default function AppPage() {
                 </div>
 
                 {error && (
-                  <div className={`rounded-xl p-4 flex gap-3 ${darkMode ? 'bg-red-950/30 border border-red-900/40 text-red-400' : 'bg-red-50 text-red-600'}`}>
-                    <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />
+                  <div className="rounded-xl p-4 flex gap-3 bg-red-950/30 border border-red-900/30 text-red-400">
+                    <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
                     <p className="text-sm">{error}</p>
                   </div>
                 )}
@@ -397,21 +443,21 @@ export default function AppPage() {
 
                 {!isLoading && !review && !error && (
                   <div className="text-center py-20 px-6">
-                    <div className="w-16 h-16 rounded-2xl bg-primary-500/10 flex items-center justify-center mx-auto mb-4">
-                      <Play size={24} className="text-primary-500" />
+                    <div className="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center mx-auto mb-4">
+                      <Play size={22} className="text-indigo-400" />
                     </div>
                     <p className="font-bold text-gray-300 mb-2">Ready to Review</p>
-                    <p className="text-xs text-gray-500 leading-relaxed">
-                      Write code, upload files, or import from GitHub. Then press Ctrl+Enter to begin the analysis.
+                    <p className="text-xs text-gray-600 leading-relaxed">
+                      Write code, upload files/ZIP/folder, or import from GitHub. Press Ctrl+Enter to analyze.
                     </p>
                   </div>
                 )}
 
                 {review && !isLoading && (
-                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
-                    <div className={`glass-card rounded-2xl p-4 border ${darkMode ? 'border-gray-700/30' : 'border-gray-100'}`}>
-                      <p className={`text-xs font-semibold uppercase mb-2 ${textMuted}`}>Summary</p>
-                      <p className={`text-sm ${darkMode ? 'text-gray-300' : 'text-gray-700'}`}>{review.summary}</p>
+                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-5">
+                    <div className="glass-card rounded-2xl p-4">
+                      <p className="text-xs font-semibold uppercase mb-2 text-gray-500">Summary</p>
+                      <p className="text-sm text-gray-300">{review.summary}</p>
                     </div>
                     <ScoreCards scores={review.scores} overallScore={review.overall_score} />
                     <IssuesList onIssueClick={handleIssueClick} />
