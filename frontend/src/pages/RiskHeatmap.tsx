@@ -40,24 +40,24 @@ export default function RiskHeatmap() {
   ]
 
   return (
-    <div className="p-8 h-full overflow-y-auto">
-      <div className="mb-8 border-b border-neutral-800 pb-6">
-        <h1 className="text-3xl font-bold bg-gradient-to-r from-rose-400 to-orange-500 bg-clip-text text-transparent flex items-center gap-3">
-          <Target className="w-8 h-8 text-rose-400" />
+    <div className="p-4 md:p-8 h-full overflow-y-auto">
+      <div className="mb-6 md:mb-8 border-b border-neutral-800 pb-4 md:pb-6">
+        <h1 className="text-2xl md:text-3xl font-bold bg-gradient-to-r from-rose-400 to-orange-500 bg-clip-text text-transparent flex items-center gap-2 md:gap-3">
+          <Target className="w-6 h-6 md:w-8 md:h-8 text-rose-400" />
           Repository Risk Heatmap
         </h1>
-        <p className="text-neutral-400 mt-2">Identify and prioritize vulnerable codebase segments.</p>
+        <p className="text-xs md:text-sm text-neutral-400 mt-2">Identify and prioritize vulnerable codebase segments.</p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
         {sections.map((sec, idx) => (
-          <div key={idx} className={`border ${sec.border} ${sec.bg} rounded-xl p-6 backdrop-blur-sm`}>
-            <div className={`flex items-center gap-2 mb-4 ${sec.color} font-semibold text-lg`}>
+          <div key={idx} className={`border ${sec.border} ${sec.bg} rounded-lg md:rounded-xl p-4 md:p-6 backdrop-blur-sm`}>
+            <div className={`flex items-center gap-2 mb-3 md:mb-4 ${sec.color} font-semibold text-base md:text-lg`}>
               {sec.icon} {sec.title}
             </div>
             <div className="space-y-2">
               {sec.files.map((file: string, fIdx: number) => (
-                <div key={fIdx} className="bg-neutral-950/50 p-3 rounded-lg text-sm font-mono text-neutral-300 flex items-center justify-between border border-neutral-800">
+                <div key={fIdx} className="bg-neutral-950/50 p-2 md:p-3 rounded-lg text-xs md:text-sm font-mono text-neutral-300 flex items-center justify-between border border-neutral-800">
                   {file}
                 </div>
               ))}

@@ -14,32 +14,32 @@ export default function RepositoryIntelligenceDashboard() {
   ]
 
   return (
-    <div className="min-h-screen bg-[#050505] text-white p-8 relative overflow-hidden font-sans">
+    <div className="min-h-screen bg-[#050505] text-white p-4 md:p-8 relative overflow-hidden font-sans">
       {/* Background gradients */}
       <div className="absolute top-[-20%] left-[-10%] w-[500px] h-[500px] bg-indigo-600/30 blur-[150px] rounded-full pointer-events-none" />
       <div className="absolute bottom-[-20%] right-[-10%] w-[500px] h-[500px] bg-purple-600/30 blur-[150px] rounded-full pointer-events-none" />
 
       <div className="max-w-6xl mx-auto relative z-10">
-        <header className="mb-12 text-center">
-          <h1 className="text-5xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 via-purple-400 to-pink-400 mb-4 tracking-tight">
+        <header className="mb-8 md:mb-12 text-center">
+          <h1 className="text-3xl md:text-5xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 via-purple-400 to-pink-400 mb-3 md:mb-4 tracking-tight">
             Repository Intelligence
           </h1>
-          <p className="text-neutral-400 text-lg max-w-2xl mx-auto font-light">
+          <p className="text-neutral-400 text-sm md:text-lg max-w-2xl mx-auto font-light">
             Deep dive into your codebase architecture, simulate failures, and detect dead code across the entire software system.
           </p>
         </header>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
           {cards.map((c, i) => (
-            <Link key={i} to={c.path} className="group relative p-[1px] rounded-2xl overflow-hidden hover:scale-[1.02] transition-transform duration-300">
+            <Link key={i} to={c.path} className="group relative p-[1px] rounded-xl md:rounded-2xl overflow-hidden hover:scale-[1.02] transition-transform duration-300">
               <div className="absolute inset-0 bg-gradient-to-br from-white/10 to-transparent group-hover:from-indigo-500/50 group-hover:to-purple-500/50 transition-colors" />
-              <div className="relative h-full bg-neutral-900/80 backdrop-blur-xl p-8 rounded-2xl border border-white/5 flex flex-col items-start gap-4">
-                <div className="p-3 bg-white/5 rounded-xl border border-white/10 group-hover:bg-white/10 transition-colors">
+              <div className="relative h-full bg-neutral-900/80 backdrop-blur-xl p-4 md:p-8 rounded-xl md:rounded-2xl border border-white/5 flex flex-col items-start gap-3 md:gap-4">
+                <div className="p-2 md:p-3 bg-white/5 rounded-lg md:rounded-xl border border-white/10 group-hover:bg-white/10 transition-colors">
                   {c.icon}
                 </div>
                 <div>
-                  <h3 className="text-xl font-bold text-neutral-100 group-hover:text-white transition-colors">{c.title}</h3>
-                  <p className="text-neutral-400 mt-2 text-sm leading-relaxed">{c.desc}</p>
+                  <h3 className="text-base md:text-xl font-bold text-neutral-100 group-hover:text-white transition-colors">{c.title}</h3>
+                  <p className="text-neutral-400 mt-2 text-xs md:text-sm leading-relaxed">{c.desc}</p>
                 </div>
               </div>
             </Link>

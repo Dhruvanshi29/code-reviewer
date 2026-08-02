@@ -185,78 +185,80 @@ export default function AppPage() {
   const textMuted = darkMode ? 'text-gray-400' : 'text-gray-500'
 
   return (
-    <div className={`h-screen flex flex-col overflow-hidden ${bgClass}`}>
+    <div className={`h-screen flex flex-col overflow-hidden ${bgClass} w-full`}>
       <HistorySidebar />
       <AuthModal isOpen={isAuthOpen} onClose={() => setIsAuthOpen(false)} />
       <GitHubImportModal isOpen={isGithubOpen} onClose={() => setIsGithubOpen(false)} />
 
       {/* ══════════ TOP BAR ══════════ */}
-      <div className="navbar-glass flex-shrink-0 px-4 py-3 flex items-center gap-3 z-40 border-b border-gray-800">
-        <button onClick={() => navigate('/')} className={`p-2 rounded-lg transition-colors ${darkMode ? 'hover:bg-gray-800 text-gray-400' : 'hover:bg-gray-100 text-gray-500'}`}>
-          <ArrowLeft size={16} />
+      <div className="navbar-glass flex-shrink-0 px-3 md:px-4 py-2 md:py-3 flex items-center gap-2 md:gap-3 z-40 border-b border-gray-800 overflow-x-auto">
+        <button onClick={() => navigate('/')} className={`p-1.5 md:p-2 rounded-lg transition-colors ${darkMode ? 'hover:bg-gray-800 text-gray-400' : 'hover:bg-gray-100 text-gray-500'}`}>
+          <ArrowLeft size={14} md:size={16} />
         </button>
 
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-primary-500 to-violet-500 flex items-center justify-center shadow">
-            <Code2 size={14} className="text-white" />
+        <div className="flex items-center gap-1.5 md:gap-2 flex-shrink-0">
+          <div className="w-5 h-5 md:w-7 md:h-7 rounded-lg bg-gradient-to-br from-primary-500 to-violet-500 flex items-center justify-center shadow">
+            <Code2 size={12} md:size={14} className="text-white" />
           </div>
-          <span className={`font-black text-sm hidden sm:block ${darkMode ? 'text-white' : 'text-gray-800'}`}>
-            CodeSpectra <span className="text-primary-400 text-xs">AI</span>
+          <span className={`font-black text-xs md:text-sm hidden sm:block ${darkMode ? 'text-white' : 'text-gray-800'}`}>
+            CodeSpectra <span className="text-primary-400 text-[10px] md:text-xs">AI</span>
           </span>
         </div>
 
-        <div className={`h-5 w-px mx-1 hidden sm:block ${darkMode ? 'bg-gray-700' : 'bg-gray-200'}`} />
+        <div className={`h-4 w-px mx-1 hidden sm:block ${darkMode ? 'bg-gray-700' : 'bg-gray-200'}`} />
 
-        <div className="relative">
-          <select value={language} onChange={e => setLanguage(e.target.value)} className={`appearance-none pl-3 pr-8 py-1.5 text-sm font-semibold rounded-lg border cursor-pointer focus:outline-none ${darkMode ? 'bg-gray-800 border-gray-700 text-gray-200' : 'bg-white border-gray-200 text-gray-700'}`}>
+        <div className="relative flex-shrink-0">
+          <select value={language} onChange={e => setLanguage(e.target.value)} className={`appearance-none pl-2 pr-6 py-1 text-xs md:text-sm font-semibold rounded-lg border cursor-pointer focus:outline-none ${darkMode ? 'bg-gray-800 border-gray-700 text-gray-200' : 'bg-white border-gray-200 text-gray-700'}`}>
             {LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
           </select>
-          <ChevronDown size={12} className={`absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${textMuted}`} />
+          <ChevronDown size={10} md:size={12} className={`absolute right-1.5 md:right-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${textMuted}`} />
         </div>
 
-        <button onClick={() => setIsGithubOpen(true)} className={`text-xs font-medium px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 ${darkMode ? 'text-gray-400 hover:text-white hover:bg-gray-800' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-100'}`}>
-          <GitBranch size={13} /> Import
+        <button onClick={() => setIsGithubOpen(true)} className={`text-xs md:text-sm font-medium px-2 md:px-2.5 py-1 md:py-1.5 rounded-lg transition-colors flex items-center gap-1 md:gap-1.5 ${darkMode ? 'text-gray-400 hover:text-white hover:bg-gray-800' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-100'}`}>
+          <GitBranch size={11} md:size={13} /> <span className="hidden sm:inline">Import</span>
         </button>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-1.5 md:gap-2 flex-shrink-0">
           {/* Auth Button */}
           {user ? (
-            <button onClick={() => supabase.auth.signOut()} title="Sign Out" className={`p-2 rounded-lg transition-colors ${darkMode ? 'text-emerald-400 hover:bg-gray-800' : 'text-emerald-600 hover:bg-gray-100'}`}>
-              <LogOut size={15} />
+            <button onClick={() => supabase.auth.signOut()} title="Sign Out" className={`p-1.5 md:p-2 rounded-lg transition-colors ${darkMode ? 'text-emerald-400 hover:bg-gray-800' : 'text-emerald-600 hover:bg-gray-100'}`}>
+              <LogOut size={13} md:size={15} />
             </button>
           ) : (
-            <button onClick={() => setIsAuthOpen(true)} className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors border ${darkMode ? 'border-primary-500/30 text-primary-400 hover:bg-primary-500/10' : 'border-primary-200 text-primary-600 hover:bg-primary-50'}`}>
-              <LogIn size={13} /> Sign In
+            <button onClick={() => setIsAuthOpen(true)} className={`flex items-center gap-1 md:gap-1.5 text-xs md:text-sm font-semibold px-2 md:px-3 py-1 md:py-1.5 rounded-lg transition-colors border ${darkMode ? 'border-primary-500/30 text-primary-400 hover:bg-primary-500/10' : 'border-primary-200 text-primary-600 hover:bg-primary-50'}`}>
+              <LogIn size={11} md:size={13} /> <span className="hidden sm:inline">Sign In</span>
             </button>
           )}
 
-          <button onClick={toggleHistory} className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg transition-all ${showHistory ? 'bg-primary-100 text-primary-600' : darkMode ? 'text-gray-400 hover:bg-gray-800' : 'text-gray-600 hover:bg-gray-50'}`}>
-            <History size={13} /> <span className="hidden sm:inline">History</span>
+          <button onClick={toggleHistory} className={`flex items-center gap-1 md:gap-1.5 text-xs md:text-sm font-semibold px-2 md:px-3 py-1 md:py-1.5 rounded-lg transition-all ${showHistory ? 'bg-primary-100 text-primary-600' : darkMode ? 'text-gray-400 hover:bg-gray-800' : 'text-gray-600 hover:bg-gray-50'}`}>
+            <History size={11} md:size={13} /> <span className="hidden sm:inline">History</span>
           </button>
 
-          <button onClick={toggleDarkMode} className={`p-2 rounded-lg transition-all ${darkMode ? 'text-yellow-400 hover:bg-gray-800' : 'text-gray-500 hover:bg-gray-100'}`}>
-            {darkMode ? <Sun size={15} /> : <Moon size={15} />}
+          <button onClick={toggleDarkMode} className={`p-1.5 md:p-2 rounded-lg transition-all ${darkMode ? 'text-yellow-400 hover:bg-gray-800' : 'text-gray-500 hover:bg-gray-100'}`}>
+            {darkMode ? <Sun size={13} md:size={15} /> : <Moon size={13} md:size={15} />}
           </button>
 
           {review && <ExportButtons />}
 
           {fixedCode && (
-            <button onClick={() => setShowComparison(!showComparison)} className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg transition-all ${showComparison ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : darkMode ? 'border border-gray-700 text-gray-400 hover:bg-gray-800' : 'border border-gray-200 text-gray-600'}`}>
-              <Columns size={13} /> Compare
+            <button onClick={() => setShowComparison(!showComparison)} className={`flex items-center gap-1 md:gap-1.5 text-xs md:text-sm font-semibold px-2 md:px-3 py-1 md:py-2 rounded-lg transition-all ${showComparison ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : darkMode ? 'border border-gray-700 text-gray-400 hover:bg-gray-800' : 'border border-gray-200 text-gray-600'}`}>
+              <Columns size={11} md:size={13} /> <span className="hidden sm:inline">Compare</span>
             </button>
           )}
 
-          <button onClick={handleReview} disabled={isLoading || !code.trim()} className="btn-primary flex items-center gap-2 text-sm py-1.5 px-4">
-            {isLoading ? <><RefreshCw size={14} className="animate-spin" />Analyzing...</> : <><Play size={14} />Review</>}
+          <button onClick={handleReview} disabled={isLoading || !code.trim()} className="btn-primary flex items-center gap-1 md:gap-2 text-xs md:text-sm py-1.5 md:py-2 px-3 md:px-4">
+            {isLoading ? <><RefreshCw size={12} md:size={14} className="animate-spin" />Analyzing...</> : <><Play size={12} md:size={14} />Review</>}
           </button>
         </div>
       </div>
 
       {/* ══════════ MAIN LAYOUT ══════════ */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex overflow-hidden w-full">
         
         {/* Left Sidebar: Multi-file Explorer */}
-        <FileExplorer />
+        <div className={`hidden md:block w-48 flex-shrink-0 border-r flex flex-col ${darkMode ? 'border-gray-800 bg-[#0c0c16]' : 'border-gray-200 bg-gray-50'}`}>
+          <FileExplorer />
+        </div>
 
         {/* Center: Editor area */}
         <div 
@@ -339,7 +341,7 @@ export default function AppPage() {
         </div>
 
         {/* Right Sidebar: AI Panel (Tabs: Analysis | Chat) */}
-        <div className={`w-[400px] flex-shrink-0 flex flex-col overflow-hidden ${darkMode ? 'bg-[#0c0c16]' : 'bg-gray-50'}`}>
+        <div className={`w-full md:w-[400px] flex-shrink-0 flex flex-col overflow-hidden ${darkMode ? 'bg-[#0c0c16]' : 'bg-gray-50'}`}>
           <div className={`flex border-b ${panelBorderClass}`}>
             <button 
               onClick={() => setActiveTab('analysis')}

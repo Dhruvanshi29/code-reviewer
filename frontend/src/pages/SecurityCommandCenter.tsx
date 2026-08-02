@@ -79,64 +79,64 @@ export default function SecurityCommandCenter() {
   }
 
   return (
-    <div className="min-h-screen bg-[#081019] px-6 py-8 text-neutral-100">
-      <div className="mx-auto max-w-7xl space-y-8">
-        <header className="rounded-[28px] border border-cyan-500/20 bg-[radial-gradient(circle_at_top_left,_rgba(34,211,238,0.18),_transparent_45%),linear-gradient(180deg,_rgba(10,16,28,0.96),_rgba(8,12,20,0.96))] p-8">
-          <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="min-h-screen bg-[#081019] px-4 md:px-6 py-6 md:py-8 text-neutral-100">
+      <div className="mx-auto max-w-7xl space-y-6 md:space-y-8">
+        <header className="rounded-2xl md:rounded-[28px] border border-cyan-500/20 bg-[radial-gradient(circle_at_top_left,_rgba(34,211,238,0.18),_transparent_45%),linear-gradient(180deg,_rgba(10,16,28,0.96),_rgba(8,12,20,0.96))] p-4 md:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 md:gap-4">
             <div>
-              <p className="text-sm uppercase tracking-[0.28em] text-cyan-300/80">Phase 2</p>
-              <h1 className="mt-2 text-4xl font-black text-white">Security Command Center</h1>
-              <p className="mt-3 max-w-3xl text-sm leading-6 text-neutral-300">
+              <p className="text-xs md:text-sm uppercase tracking-[0.24em] text-cyan-300/80">Phase 2</p>
+              <h1 className="mt-2 text-2xl md:text-4xl font-black text-white">Security Command Center</h1>
+              <p className="mt-3 max-w-3xl text-xs md:text-sm leading-5 md:leading-6 text-neutral-300">
                 Runs evidence-backed secret, dependency, IaC, container, license, SBOM, and prompt-injection checks. Async scans stream live status updates from the backend job runner.
               </p>
             </div>
-            <button onClick={startScan} disabled={running} className="rounded-2xl bg-cyan-400 px-5 py-3 text-sm font-bold text-slate-950 transition hover:bg-cyan-300 disabled:opacity-60">
+            <button onClick={startScan} disabled={running} className="rounded-xl md:rounded-2xl bg-cyan-400 px-4 md:px-5 py-2 md:py-3 text-xs md:text-sm font-bold text-slate-950 transition hover:bg-cyan-300 disabled:opacity-60">
               {running ? 'Scanning...' : 'Run Security Scan'}
             </button>
           </div>
         </header>
 
-        <section className="grid gap-4 md:grid-cols-4">
-          <div className="rounded-2xl border border-neutral-800 bg-neutral-900/70 p-5">
-            <Shield className="h-6 w-6 text-cyan-300" />
-            <p className="mt-4 text-xs uppercase tracking-[0.24em] text-neutral-500">Files in Scope</p>
-            <p className="mt-2 text-3xl font-bold text-white">{files.length}</p>
+        <section className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
+          <div className="rounded-xl md:rounded-2xl border border-neutral-800 bg-neutral-900/70 p-3 md:p-5">
+            <Shield className="h-5 w-5 md:h-6 md:w-6 text-cyan-300" />
+            <p className="mt-3 md:mt-4 text-xs uppercase tracking-[0.24em] text-neutral-500">Files in Scope</p>
+            <p className="mt-2 text-2xl md:text-3xl font-bold text-white">{files.length}</p>
           </div>
-          <div className="rounded-2xl border border-neutral-800 bg-neutral-900/70 p-5">
-            <FileWarning className="h-6 w-6 text-amber-300" />
-            <p className="mt-4 text-xs uppercase tracking-[0.24em] text-neutral-500">Findings</p>
-            <p className="mt-2 text-3xl font-bold text-white">{stats?.total_findings ?? 0}</p>
+          <div className="rounded-xl md:rounded-2xl border border-neutral-800 bg-neutral-900/70 p-3 md:p-5">
+            <FileWarning className="h-5 w-5 md:h-6 md:w-6 text-amber-300" />
+            <p className="mt-3 md:mt-4 text-xs uppercase tracking-[0.24em] text-neutral-500">Findings</p>
+            <p className="mt-2 text-2xl md:text-3xl font-bold text-white">{stats?.total_findings ?? 0}</p>
           </div>
-          <div className="rounded-2xl border border-neutral-800 bg-neutral-900/70 p-5">
-            <AlertTriangle className="h-6 w-6 text-rose-300" />
-            <p className="mt-4 text-xs uppercase tracking-[0.24em] text-neutral-500">Critical + High</p>
-            <p className="mt-2 text-3xl font-bold text-white">{(stats?.critical ?? 0) + (stats?.high ?? 0)}</p>
+          <div className="rounded-xl md:rounded-2xl border border-neutral-800 bg-neutral-900/70 p-3 md:p-5">
+            <AlertTriangle className="h-5 w-5 md:h-6 md:w-6 text-rose-300" />
+            <p className="mt-3 md:mt-4 text-xs uppercase tracking-[0.24em] text-neutral-500">Critical + High</p>
+            <p className="mt-2 text-2xl md:text-3xl font-bold text-white">{(stats?.critical ?? 0) + (stats?.high ?? 0)}</p>
           </div>
-          <div className="rounded-2xl border border-neutral-800 bg-neutral-900/70 p-5">
-            <Activity className="h-6 w-6 text-emerald-300" />
-            <p className="mt-4 text-xs uppercase tracking-[0.24em] text-neutral-500">Changed Files</p>
-            <p className="mt-2 text-3xl font-bold text-white">{stats?.changed_files.length ?? 0}</p>
+          <div className="rounded-xl md:rounded-2xl border border-neutral-800 bg-neutral-900/70 p-3 md:p-5">
+            <Activity className="h-5 w-5 md:h-6 md:w-6 text-emerald-300" />
+            <p className="mt-3 md:mt-4 text-xs uppercase tracking-[0.24em] text-neutral-500">Changed Files</p>
+            <p className="mt-2 text-2xl md:text-3xl font-bold text-white">{stats?.changed_files.length ?? 0}</p>
           </div>
         </section>
 
         {job && (
-          <section className="rounded-2xl border border-cyan-500/20 bg-cyan-500/5 p-5">
-            <div className="flex items-center gap-3">
-              <TerminalSquare className="h-5 w-5 text-cyan-300" />
+          <section className="rounded-xl md:rounded-2xl border border-cyan-500/20 bg-cyan-500/5 p-3 md:p-5">
+            <div className="flex items-center gap-2 md:gap-3">
+              <TerminalSquare className="h-4 w-4 md:h-5 md:w-5 text-cyan-300" />
               <div>
-                <p className="text-sm font-semibold text-white">Job Status: {job.status}</p>
+                <p className="text-xs md:text-sm font-semibold text-white">Job Status: {job.status}</p>
                 <p className="text-xs text-cyan-100/70">{job.message}</p>
               </div>
             </div>
-            <div className="mt-4 h-2 overflow-hidden rounded-full bg-neutral-900">
+            <div className="mt-3 md:mt-4 h-1.5 md:h-2 overflow-hidden rounded-full bg-neutral-900">
               <div className="h-full rounded-full bg-cyan-400 transition-all" style={{ width: `${Math.round(job.progress * 100)}%` }} />
             </div>
           </section>
         )}
 
-        <section className="space-y-4">
+        <section className="space-y-3 md:space-y-4">
           {findings.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-neutral-700 bg-neutral-900/40 p-8 text-center text-neutral-400">
+            <div className="rounded-xl md:rounded-2xl border border-dashed border-neutral-700 bg-neutral-900/40 p-6 md:p-8 text-center text-neutral-400 text-sm md:text-base">
               Upload files in the main app or import a repository, then run the security scan to populate the command center.
             </div>
           ) : (

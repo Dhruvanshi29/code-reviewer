@@ -71,31 +71,31 @@ export default function AutoFixApproval() {
   }
 
   return (
-    <div className="min-h-screen bg-[#17110c] px-6 py-8 text-neutral-100">
-      <div className="mx-auto max-w-7xl space-y-8">
-        <header className="rounded-[28px] border border-amber-500/20 bg-gradient-to-br from-amber-500/10 to-transparent p-8">
-          <div className="flex items-center gap-3">
-            <Wrench className="h-8 w-8 text-amber-300" />
+    <div className="min-h-screen bg-[#17110c] px-4 md:px-6 py-6 md:py-8 text-neutral-100">
+      <div className="mx-auto max-w-7xl space-y-6 md:space-y-8">
+        <header className="rounded-2xl md:rounded-[28px] border border-amber-500/20 bg-gradient-to-br from-amber-500/10 to-transparent p-4 md:p-8">
+          <div className="flex items-center gap-2 md:gap-3">
+            <Wrench className="h-6 w-6 md:h-8 md:w-8 text-amber-300" />
             <div>
-              <p className="text-sm uppercase tracking-[0.28em] text-amber-300">Approval Gate</p>
-              <h1 className="text-4xl font-black text-white">Auto-fix Approval</h1>
+              <p className="text-xs md:text-sm uppercase tracking-[0.28em] text-amber-300">Approval Gate</p>
+              <h1 className="text-2xl md:text-4xl font-black text-white">Auto-fix Approval</h1>
             </div>
           </div>
-          <p className="mt-4 max-w-3xl text-sm leading-6 text-neutral-300">
+          <p className="mt-3 md:mt-4 max-w-3xl text-xs md:text-sm leading-5 md:leading-6 text-neutral-300">
             Proposed changes stay behind a manual approval gate. The verifier records the decision and only completes after the approval step resolves.
           </p>
           <textarea
             value={patch}
             onChange={(event) => setPatch(event.target.value)}
-            className="mt-6 h-56 w-full rounded-2xl border border-neutral-800 bg-black/20 p-4 font-mono text-sm text-neutral-200 outline-none"
+            className="mt-4 md:mt-6 h-48 md:h-56 w-full rounded-xl md:rounded-2xl border border-neutral-800 bg-black/20 p-3 md:p-4 font-mono text-xs md:text-sm text-neutral-200 outline-none"
             placeholder="Paste a unified diff here for verification."
           />
-          <button onClick={launch} className="mt-6 rounded-2xl bg-amber-400 px-5 py-3 text-sm font-bold text-slate-950 transition hover:bg-amber-300">
-            <span className="inline-flex items-center gap-2"><ShieldCheck className="h-4 w-4" /> Start Verifier</span>
+          <button onClick={launch} className="mt-4 md:mt-6 rounded-xl md:rounded-2xl bg-amber-400 px-4 md:px-5 py-2 md:py-3 text-xs md:text-sm font-bold text-slate-950 transition hover:bg-amber-300">
+            <span className="inline-flex items-center gap-1.5 md:gap-2"><ShieldCheck className="h-3 w-3 md:h-4 md:w-4" /> Start Verifier</span>
           </button>
         </header>
 
-        <div className="grid gap-6 lg:grid-cols-[1.45fr_0.85fr]">
+        <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_0.85fr] gap-4 md:gap-6">
           <WorkflowConsole
             workflow={workflow}
             title="Verifier State"

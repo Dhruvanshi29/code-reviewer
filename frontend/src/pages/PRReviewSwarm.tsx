@@ -46,25 +46,25 @@ export default function PRReviewSwarm() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0b131d] px-6 py-8 text-neutral-100">
-      <div className="mx-auto max-w-7xl space-y-8">
-        <header className="rounded-[28px] border border-cyan-500/20 bg-gradient-to-br from-cyan-500/10 to-transparent p-8">
-          <div className="flex items-center gap-3">
-            <Users className="h-8 w-8 text-cyan-300" />
+    <div className="min-h-screen bg-[#0b131d] px-4 md:px-6 py-6 md:py-8 text-neutral-100">
+      <div className="mx-auto max-w-7xl space-y-6 md:space-y-8">
+        <header className="rounded-2xl md:rounded-[28px] border border-cyan-500/20 bg-gradient-to-br from-cyan-500/10 to-transparent p-4 md:p-8">
+          <div className="flex items-center gap-2 md:gap-3">
+            <Users className="h-6 w-6 md:h-8 md:w-8 text-cyan-300" />
             <div>
-              <p className="text-sm uppercase tracking-[0.28em] text-cyan-300">Workflow</p>
-              <h1 className="text-4xl font-black text-white">PR Review Swarm</h1>
+              <p className="text-xs md:text-sm uppercase tracking-[0.28em] text-cyan-300">Workflow</p>
+              <h1 className="text-2xl md:text-4xl font-black text-white">PR Review Swarm</h1>
             </div>
           </div>
-          <p className="mt-4 max-w-3xl text-sm leading-6 text-neutral-300">
+          <p className="mt-3 md:mt-4 max-w-3xl text-xs md:text-sm leading-5 md:leading-6 text-neutral-300">
             Runs the existing multi-agent orchestrator as a reusable workflow and captures the triage trail as persisted steps.
           </p>
-          <button onClick={launch} className="mt-6 rounded-2xl bg-cyan-400 px-5 py-3 text-sm font-bold text-slate-950 transition hover:bg-cyan-300">
-            <span className="inline-flex items-center gap-2"><Rocket className="h-4 w-4" /> Launch Swarm</span>
+          <button onClick={launch} className="mt-4 md:mt-6 rounded-xl md:rounded-2xl bg-cyan-400 px-4 md:px-5 py-2 md:py-3 text-xs md:text-sm font-bold text-slate-950 transition hover:bg-cyan-300">
+            <span className="inline-flex items-center gap-1.5 md:gap-2"><Rocket className="h-3 w-3 md:h-4 md:w-4" /> Launch Swarm</span>
           </button>
         </header>
 
-        <div className="grid gap-6 lg:grid-cols-[1.45fr_0.85fr]">
+        <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_0.85fr] gap-4 md:gap-6">
           <WorkflowConsole workflow={workflow} title="Workflow Details" subtitle="This flow reuses the existing orchestrator and records each stage as auditable workflow state." onRetry={retry} onResume={resume} />
           <WorkflowHistory
             workflows={history}

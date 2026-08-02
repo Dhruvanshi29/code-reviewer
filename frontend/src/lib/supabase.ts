@@ -53,3 +53,5 @@ export const supabase = createClient(safeUrl, safeKey, {
   },
 });
 
+// Export a helper to check if Supabase is properly configured
+export const isSupabaseConfigured = !isPlaceholder;

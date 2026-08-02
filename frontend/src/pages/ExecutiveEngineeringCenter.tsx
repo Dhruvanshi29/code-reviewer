@@ -33,31 +33,31 @@ export default function ExecutiveEngineeringCenter() {
   }
 
   return (
-    <div className="p-8 h-full overflow-y-auto">
-      <div className="mb-8 border-b border-neutral-800 pb-6">
-        <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-400 to-indigo-500 bg-clip-text text-transparent flex items-center gap-3">
-          <Zap className="w-8 h-8 text-blue-400" />
+    <div className="p-4 md:p-8 h-full overflow-y-auto">
+      <div className="mb-6 md:mb-8 border-b border-neutral-800 pb-4 md:pb-6">
+        <h1 className="text-2xl md:text-3xl font-bold bg-gradient-to-r from-blue-400 to-indigo-500 bg-clip-text text-transparent flex items-center gap-2 md:gap-3">
+          <Zap className="w-6 h-6 md:w-8 md:h-8 text-blue-400" />
           Executive Engineering Center
         </h1>
-        <p className="text-neutral-400 mt-2 max-w-3xl">
+        <p className="text-xs md:text-sm text-neutral-400 mt-2 max-w-3xl">
           High-level V2 intelligence platform combining historical memory, cost estimations, and architectural risk.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
         {cards.map((card, idx) => (
           <Link
             key={idx}
             to={card.path}
-            className="group block bg-neutral-900/40 border border-neutral-800/60 rounded-xl p-6 hover:bg-neutral-800/50 hover:border-neutral-700 transition-all duration-300 backdrop-blur-sm"
+            className="group block bg-neutral-900/40 border border-neutral-800/60 rounded-xl p-4 md:p-6 hover:bg-neutral-800/50 hover:border-neutral-700 transition-all duration-300 backdrop-blur-sm"
           >
-            <div className="flex items-start gap-4">
-              <div className={`p-4 rounded-xl bg-neutral-950/50 border border-neutral-800 ${card.color} group-hover:scale-110 transition-transform duration-300 shadow-lg`}>
+            <div className="flex items-start gap-3 md:gap-4">
+              <div className={`p-3 md:p-4 rounded-xl bg-neutral-950/50 border border-neutral-800 ${card.color} group-hover:scale-110 transition-transform duration-300 shadow-lg`}>
                 {card.icon}
               </div>
               <div>
-                <h3 className="text-xl font-semibold text-neutral-200 group-hover:text-white transition-colors">{card.title}</h3>
-                <p className="text-neutral-400 mt-2 leading-relaxed">{card.desc}</p>
+                <h3 className="text-base md:text-xl font-semibold text-neutral-200 group-hover:text-white transition-colors">{card.title}</h3>
+                <p className="text-neutral-400 mt-2 leading-relaxed text-xs md:text-sm">{card.desc}</p>
               </div>
             </div>
           </Link>

@@ -94,45 +94,45 @@ export default function RepositoryHealthDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-200 p-8">
-      <div className="max-w-6xl mx-auto space-y-8">
-        <header className="flex items-center gap-4 border-b border-neutral-800 pb-6">
-          <div className="p-3 bg-emerald-500/10 rounded-xl">
-            <HeartPulse className="w-8 h-8 text-emerald-400" />
+    <div className="min-h-screen bg-neutral-950 text-neutral-200 p-4 md:p-8">
+      <div className="max-w-6xl mx-auto space-y-6 md:space-y-8">
+        <header className="flex items-center gap-3 md:gap-4 border-b border-neutral-800 pb-4 md:pb-6">
+          <div className="p-2 md:p-3 bg-emerald-500/10 rounded-lg md:rounded-xl">
+            <HeartPulse className="w-6 h-6 md:w-8 md:h-8 text-emerald-400" />
           </div>
           <div>
-            <h1 className="text-3xl font-bold text-white tracking-tight">Repository Health</h1>
-            <p className="text-neutral-400 mt-1">Global engineering scores and maintainability metrics.</p>
+            <h1 className="text-xl md:text-3xl font-bold text-white tracking-tight">Repository Health</h1>
+            <p className="text-xs md:text-sm text-neutral-400 mt-1">Global engineering scores and maintainability metrics.</p>
           </div>
         </header>
 
         {error && (
-          <div className="bg-yellow-900/20 border border-yellow-500/30 p-4 rounded-xl text-yellow-400 text-sm">
+          <div className="bg-yellow-900/20 border border-yellow-500/30 p-3 md:p-4 rounded-lg md:rounded-xl text-yellow-400 text-xs md:text-sm">
             {error}
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="lg:col-span-4 bg-gradient-to-br from-emerald-900/20 to-neutral-900 border border-emerald-500/20 rounded-3xl p-8 flex items-center justify-between">
-             <div>
-               <h2 className="text-neutral-400 uppercase tracking-widest font-semibold text-sm mb-2">Overall Engineering Health</h2>
-               <div className="text-7xl font-black text-white">{health?.engineering_health_score.toFixed(1)}</div>
-               <p className="text-emerald-400 mt-4 flex items-center gap-2">
-                 <Activity className="w-5 h-5" />
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
+          <div className="lg:col-span-4 bg-gradient-to-br from-emerald-900/20 to-neutral-900 border border-emerald-500/20 rounded-2xl md:rounded-3xl p-4 md:p-8 flex items-center justify-between flex-col md:flex-row">
+             <div className="w-full md:w-auto">
+               <h2 className="text-neutral-400 uppercase tracking-widest font-semibold text-xs md:text-sm mb-2">Overall Engineering Health</h2>
+               <div className="text-5xl md:text-7xl font-black text-white">{health?.engineering_health_score.toFixed(1)}</div>
+               <p className="text-emerald-400 mt-4 flex items-center gap-2 text-sm md:text-base">
+                 <Activity className="w-4 h-4 md:w-5 md:h-5" />
                  {health?.historical_trend}
                </p>
              </div>
-             <div className="hidden md:flex gap-4">
-                <div className="w-24 h-24 rounded-full border-8 border-emerald-500/20 border-t-emerald-400 flex items-center justify-center text-xl font-bold">
+             <div className="hidden md:flex gap-4 mt-4 md:mt-0">
+                <div className="w-20 h-20 md:w-24 md:h-24 rounded-full border-6 md:border-8 border-emerald-500/20 border-t-emerald-400 flex items-center justify-center text-lg md:text-xl font-bold">
                   {(health?.engineering_health_score || 0) * 10}%
                 </div>
              </div>
           </div>
 
-          <MetricCard title="Security" score={health?.security_score || 0} icon={<ShieldCheck className="w-6 h-6" />} color="emerald" />
-          <MetricCard title="Architecture" score={health?.architecture_score || 0} icon={<GitBranch className="w-6 h-6" />} color="indigo" />
-          <MetricCard title="Performance" score={health?.performance_score || 0} icon={<Zap className="w-6 h-6" />} color="yellow" />
-          <MetricCard title="Maintainability" score={health?.maintainability_score || 0} icon={<Clock className="w-6 h-6" />} color="blue" />
+          <MetricCard title="Security" score={health?.security_score || 0} icon={<ShieldCheck className="w-5 h-5 md:w-6 md:h-6" />} color="emerald" />
+          <MetricCard title="Architecture" score={health?.architecture_score || 0} icon={<GitBranch className="w-5 h-5 md:w-6 md:h-6" />} color="indigo" />
+          <MetricCard title="Performance" score={health?.performance_score || 0} icon={<Zap className="w-5 h-5 md:w-6 md:h-6" />} color="yellow" />
+          <MetricCard title="Maintainability" score={health?.maintainability_score || 0} icon={<Clock className="w-5 h-5 md:w-6 md:h-6" />} color="blue" />
         </div>
       </div>
     </div>

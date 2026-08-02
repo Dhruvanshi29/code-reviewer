@@ -482,3 +482,107 @@ body {
   transition-duration: 200ms;
   transition-timing-function: ease;
 }
+
+/* ============================================
+   RESPONSIVE UTILITIES
+   ============================================ */
+
+/* Mobile-first responsive design */
+@media (max-width: 768px) {
+  .container {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+  
+  .text-5xl {
+    font-size: 2.5rem;
+  }
+  
+  .text-7xl {
+    font-size: 3rem;
+  }
+  
+  .p-6 {
+    padding: 1.5rem;
+  }
+  
+  .gap-8 {
+    gap: 1rem;
+  }
+  
+  .max-w-7xl {
+    max-width: 100%;
+  }
+  
+  /* Hide file explorer on mobile */
+  .hidden-mobile {
+    display: none !important;
+  }
+  
+  /* Full width for mobile */
+  .w-full-mobile {
+    width: 100% !important;
+  }
+}
+
+/* Tablet responsive */
+@media (min-width: 769px) and (max-width: 1024px) {
+  .text-6xl {
+    font-size: 3.5rem;
+  }
+  
+  .p-8 {
+    padding: 2rem;
+  }
+  
+  .w-full-tablet {
+    width: 100% !important;
+  }
+}
+
+/* Desktop responsive */
+@media (min-width: 1025px) {
+  .max-w-7xl {
+    max-width: 80rem;
+  }
+}
+
+/* ============================================
+   TOUCH DEVICE OPTIMIZATIONS
+   ============================================ */
+
+@media (hover: none) and (pointer: coarse) {
+  .btn-primary {
+    touch-action: manipulation;
+  }
+  
+  .glass-card {
+    touch-action: manipulation;
+  }
+  
+  .glass-card:active {
+    transform: scale(0.98);
+  }
+  
+  /* Larger touch targets for mobile */
+  button, a, input, select, textarea {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* ============================================
+   PRINT STYLES
+   ============================================ */
+
+@media print {
+  .mesh-gradient,
+  .orb {
+    display: none;
+  }
+  
+  .glass-card {
+    box-shadow: none;
+    border: 1px solid #ddd;
+  }
+}

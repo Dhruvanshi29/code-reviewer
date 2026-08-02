@@ -36,54 +36,54 @@ export function WorkflowConsole({
   onResume?: () => void
 }) {
   return (
-    <section className="rounded-[28px] border border-neutral-800 bg-neutral-900/60 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <section className="rounded-2xl md:rounded-[28px] border border-neutral-800 bg-neutral-900/60 p-4 md:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 md:gap-4">
         <div>
           <p className="text-xs uppercase tracking-[0.24em] text-neutral-500">{title}</p>
-          <h2 className="mt-1 text-2xl font-bold text-white">{workflow ? TITLES[workflow.workflow_type] : 'No workflow started'}</h2>
-          <p className="mt-2 max-w-3xl text-sm text-neutral-400">{subtitle}</p>
+          <h2 className="mt-1 text-xl md:text-2xl font-bold text-white">{workflow ? TITLES[workflow.workflow_type] : 'No workflow started'}</h2>
+          <p className="mt-2 max-w-3xl text-xs md:text-sm text-neutral-400">{subtitle}</p>
         </div>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-2 md:gap-3">
           {workflow?.status === 'waiting_approval' && onApprove && onReject && (
             <>
-              <button onClick={onApprove} className="rounded-2xl bg-emerald-400 px-4 py-2 text-sm font-bold text-slate-950">Approve</button>
-              <button onClick={onReject} className="rounded-2xl bg-rose-400 px-4 py-2 text-sm font-bold text-slate-950">Reject</button>
+              <button onClick={onApprove} className="rounded-xl md:rounded-2xl bg-emerald-400 px-3 md:px-4 py-1.5 md:py-2 text-xs md:text-sm font-bold text-slate-950">Approve</button>
+              <button onClick={onReject} className="rounded-xl md:rounded-2xl bg-rose-400 px-3 md:px-4 py-1.5 md:py-2 text-xs md:text-sm font-bold text-slate-950">Reject</button>
             </>
           )}
           {workflow && ['rejected', 'failed'].includes(workflow.status) && onResume && onRetry && (
             <>
-              <button onClick={onResume} className="rounded-2xl bg-cyan-400 px-4 py-2 text-sm font-bold text-slate-950">Resume</button>
-              <button onClick={onRetry} className="rounded-2xl bg-fuchsia-400 px-4 py-2 text-sm font-bold text-slate-950">Retry</button>
+              <button onClick={onResume} className="rounded-xl md:rounded-2xl bg-cyan-400 px-3 md:px-4 py-1.5 md:py-2 text-xs md:text-sm font-bold text-slate-950">Resume</button>
+              <button onClick={onRetry} className="rounded-xl md:rounded-2xl bg-fuchsia-400 px-3 md:px-4 py-1.5 md:py-2 text-xs md:text-sm font-bold text-slate-950">Retry</button>
             </>
           )}
         </div>
       </div>
 
       {!workflow ? (
-        <div className="mt-6 rounded-2xl border border-dashed border-neutral-700 bg-black/20 p-6 text-sm text-neutral-400">
+        <div className="mt-4 md:mt-6 rounded-xl md:rounded-2xl border border-dashed border-neutral-700 bg-black/20 p-4 md:p-6 text-xs md:text-sm text-neutral-400">
           Launch a workflow to see step-by-step status and results here.
         </div>
       ) : (
-        <div className="mt-6 space-y-5">
-          <div className="grid gap-4 md:grid-cols-3">
-            <div className="rounded-2xl border border-neutral-800 bg-black/20 p-4">
+        <div className="mt-4 md:mt-6 space-y-4 md:space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4">
+            <div className="rounded-xl md:rounded-2xl border border-neutral-800 bg-black/20 p-3 md:p-4">
               <p className="text-xs uppercase tracking-[0.18em] text-neutral-500">Overall Status</p>
               <p className="mt-2 text-xl font-bold text-white">{workflow.status}</p>
             </div>
-            <div className="rounded-2xl border border-neutral-800 bg-black/20 p-4">
+            <div className="rounded-xl md:rounded-2xl border border-neutral-800 bg-black/20 p-3 md:p-4">
               <p className="text-xs uppercase tracking-[0.18em] text-neutral-500">Current Step</p>
               <p className="mt-2 text-xl font-bold text-white">{workflow.execution_state.current_step_index}</p>
             </div>
-            <div className="rounded-2xl border border-neutral-800 bg-black/20 p-4">
+            <div className="rounded-xl md:rounded-2xl border border-neutral-800 bg-black/20 p-3 md:p-4">
               <p className="text-xs uppercase tracking-[0.18em] text-neutral-500">Approval Gate</p>
               <p className="mt-2 text-xl font-bold text-white">{workflow.requires_approval ? 'Enabled' : 'None'}</p>
             </div>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4">
             {workflow.steps.map((step) => (
-              <div key={step.id} className="rounded-2xl border border-neutral-800 bg-black/20 p-4">
-                <div className="flex items-center gap-3">
+              <div key={step.id} className="rounded-xl md:rounded-2xl border border-neutral-800 bg-black/20 p-3 md:p-4">
+                <div className="flex items-center gap-2 md:gap-3">
                   {statusIcon(step.status, step.approval_required)}
                   <div>
                     <p className="text-sm font-semibold text-white">{step.name}</p>
@@ -97,12 +97,12 @@ export function WorkflowConsole({
             ))}
           </div>
 
-          <div className="rounded-2xl bg-black/20 p-5">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-5 w-5 text-cyan-300" />
-              <p className="font-semibold text-white">Result</p>
+          <div className="rounded-xl md:rounded-2xl bg-black/20 p-3 md:p-5">
+            <div className="flex items-center gap-2 md:gap-3">
+              <Sparkles className="h-4 w-4 md:h-5 md:w-5 text-cyan-300" />
+              <p className="font-semibold text-white text-sm md:text-base">Result</p>
             </div>
-            <pre className="mt-3 overflow-x-auto whitespace-pre-wrap text-sm text-neutral-300">{JSON.stringify(workflow.result, null, 2)}</pre>
+            <pre className="mt-3 overflow-x-auto whitespace-pre-wrap text-xs md:text-sm text-neutral-300">{JSON.stringify(workflow.result, null, 2)}</pre>
           </div>
         </div>
       )}

@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { supabase } from '../lib/supabase'
+import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Mail, Lock, Loader2, LogIn } from 'lucide-react'
+import { X, Mail, Lock, Loader2, LogIn, AlertCircle, AlertTriangle } from 'lucide-react'
 
 interface AuthModalProps {
   isOpen: boolean
@@ -40,16 +40,83 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
         onClose()
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'An error occurred during authentication')
+      const errorMessage = err instanceof Error ? err.message : 'An error occurred during authentication'
+      setError(errorMessage)
+      // Don't close modal on error - let user try again
     } finally {
       setLoading(false)
     }
   }
 
+  const handleSupabaseSetup = () => {
+    setMessage('Supabase is not configured. Please set up your Supabase credentials in .env.local file.')
+    setError(null)
+  }
+
+  // Check if Supabase is properly configured
+  if (!isSupabaseConfigured) {
+    return (
+      <AnimatePresence>
+        {isOpen && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={onClose}
+              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="relative w-full max-w-md bg-[#080812] border border-gray-800 rounded-2xl shadow-2xl overflow-hidden p-6"
+            >
+              <button
+                onClick={onClose}
+                className="absolute top-4 right-4 text-gray-400 hover:text-white transition-colors"
+              >
+                <X size={20} />
+              </button>
+
+              <div className="text-center mb-8">
+                <div className="w-12 h-12 bg-amber-500/20 rounded-xl mx-auto flex items-center justify-center mb-4">
+                  <AlertTriangle size={24} className="text-amber-500" />
+                </div>
+                <h2 className="text-2xl font-bold text-white mb-2">
+                  Supabase Not Configured
+                </h2>
+                <p className="text-gray-400 text-sm">
+                  Please configure your Supabase credentials to enable authentication.
+                </p>
+              </div>
+
+              <div className="bg-amber-500/10 border border-amber-500/20 text-amber-400 text-sm p-4 rounded-lg mb-6">
+                <p className="mb-2 font-semibold">To enable authentication:</p>
+                <ol className="text-xs space-y-2 text-amber-300/80">
+                  <li>1. Create a project at <a href="https://supabase.com" target="_blank" rel="noopener noreferrer" className="underline hover:text-amber-300">supabase.com</a></li>
+                  <li>2. Copy your project URL and anon key</li>
+                  <li>3. Update <code className="bg-amber-900/30 px-1.5 py-0.5 rounded">.env.local</code> with your credentials</li>
+                </ol>
+              </div>
+
+              <button
+                onClick={onClose}
+                className="w-full bg-primary-600 hover:bg-primary-500 text-white font-semibold py-2.5 rounded-xl transition-colors flex items-center justify-center gap-2"
+              >
+                Close
+              </button>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+    )
+  }
+
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -83,8 +150,9 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
             </div>
 
             {error && (
-              <div className="bg-red-500/10 border border-red-500/20 text-red-400 text-sm p-3 rounded-lg mb-4 text-center">
-                {error}
+              <div className="bg-red-500/10 border border-red-500/20 text-red-400 text-sm p-3 rounded-lg mb-4 flex items-center gap-2">
+                <AlertCircle size={16} className="flex-shrink-0" />
+                <span>{error}</span>
               </div>
             )}
             
@@ -127,7 +195,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-primary-600 hover:bg-primary-500 text-white font-semibold py-2.5 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-70 mt-2"
+                className="w-full bg-primary-600 hover:bg-primary-500 text-white font-semibold py-2.5 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed mt-2"
               >
                 {loading && <Loader2 size={16} className="animate-spin" />}
                 {isSignUp ? 'Sign Up' : 'Sign In'}
@@ -140,6 +208,16 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
                 className="text-primary-400 hover:text-primary-300 text-sm transition-colors"
               >
                 {isSignUp ? 'Already have an account? Sign in' : "Don't have an account? Sign up"}
+              </button>
+            </div>
+
+            {/* Supabase setup hint */}
+            <div className="mt-6 pt-6 border-t border-gray-800">
+              <button
+                onClick={handleSupabaseSetup}
+                className="text-xs text-gray-500 hover:text-gray-300 transition-colors w-full"
+              >
+                Need to configure Supabase?
               </button>
             </div>
           </motion.div>
