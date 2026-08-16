@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Wrench, CheckCircle, AlertTriangle, Activity, FileText, ArrowRight, Clock } from 'lucide-react'
-import { getAutoRemediation } from '../api/reviewApi'
+import { Wrench, CheckCircle, Activity, FileText, ArrowRight, Clock } from 'lucide-react'
+import { getAutoRemediation, type AutoRemediationData, type FixSuggestion } from '../api/reviewApi'
 import { useReviewStore } from '../store/reviewStore'
 
 export default function AutoRemediationDashboard() {
   const [loading, setLoading] = useState(true)
-  const [remediationData, setRemediationData] = useState<any>(null)
-  const [selectedFix, setSelectedFix] = useState<any>(null)
+  const [remediationData, setRemediationData] = useState<AutoRemediationData | null>(null)
+  const [selectedFix, setSelectedFix] = useState<FixSuggestion | null>(null)
 
   const { files } = useReviewStore()
 
@@ -124,7 +124,7 @@ export default function AutoRemediationDashboard() {
 
         {/* Fix Suggestions */}
         <div className="grid grid-cols-1 gap-4 md:gap-6">
-          {fixes.map((fix: any, idx: number) => (
+          {fixes.map((fix, idx: number) => (
             <div 
               key={idx} 
               className={`bg-neutral-900/50 border ${getSeverityColor(fix.issue_type)} rounded-xl md:rounded-2xl p-4 md:p-6 cursor-pointer hover:bg-neutral-900 transition-colors`}

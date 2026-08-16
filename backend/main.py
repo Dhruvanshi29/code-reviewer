@@ -1,13 +1,10 @@
-import os
 import json
-import re
-from typing import Optional, List, Any
+from typing import List, Any, Optional
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.exceptions import RequestValidationError
 from dotenv import load_dotenv
-from groq import Groq, GroqError
 
 from app_config import get_settings
 from app_security import (
@@ -55,7 +52,7 @@ from services.repository_intelligence import analyze_repository
 from services.auto_fix_engine import generate_auto_fix
 from services.architecture_service import analyze_architecture, generate_roadmap
 from services.technical_debt import analyze_technical_debt
-from services.repository_traversal import RepositoryScanner
+from services.repository_traversal import RepositoryTraversal
 from services.cross_file_analyzer import CrossFileAnalyzer
 from services.change_impact import ChangeImpactAnalyzer
 from services.dead_code_detector import DeadCodeDetector
@@ -73,17 +70,18 @@ from services.repository_timeline import RepositoryTimelineEngine
 from services.bug_prediction import BugPredictionEngine
 from services.risk_heatmap import RiskHeatmapEngine
 from services.onboarding_assistant import OnboardingAssistantEngine
-from services.groq_config import DEFAULT_GROQ_MODEL
+from services.groq_config import DEFAULT_GROQ_MODEL, client as default_llm_client, extract_json_payload
 from services.security_foundation import redact_sensitive_content, sanitize_files_for_llm
 from services.bug_intelligence_engine import BugIntelligenceEngine
 from services.repository_scanner import RepositoryScanner
 from services.failure_analysis import FailurePropagationAnalyzer
 from services.cross_file_bug_engine import CrossFileBugEngine
-from services.trend_analyzer import TrendAnalyzer
 from services.team_aggregator import TeamAggregator
 from services.auto_remediation_engine import AutoRemediationEngine
+from services.trend_analyzer import TrendAnalyzer
 
 load_dotenv()
+
 settings = get_settings()
 
 app = FastAPI(
@@ -105,13 +103,8 @@ app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(InMemoryRateLimiter, max_requests=settings.rate_limit_per_minute)
 app.include_router(platform_router)
 
-GROQ_API_KEY = settings.groq_api_key
 USE_MOCK = settings.use_mock
-
-if not USE_MOCK:
-    client = Groq(api_key=GROQ_API_KEY)
-else:
-    client = None
+client = default_llm_client if not USE_MOCK else None
 
 
 @app.exception_handler(RequestValidationError)
@@ -191,23 +184,22 @@ Return ONLY the JSON, no markdown, no explanation."""
             model=DEFAULT_GROQ_MODEL,
             messages=[{"role": "user", "content": prompt}],
             temperature=0.2,
-            max_tokens=2048,
+            max_tokens=4096,
         )
-    except GroqError as e:
+    except Exception as e:
         error_text = str(e).lower()
         if "model" in error_text or "not found" in error_text or "invalid_request" in error_text:
             raise HTTPException(
                 status_code=502,
-                detail=f"Groq rejected the review request for model '{DEFAULT_GROQ_MODEL}'. Please set GROQ_MODEL to a supported model.",
+                detail=f"LLM rejected the review request for model '{DEFAULT_GROQ_MODEL}'. Please check NVIDIA_MODEL / GROQ_MODEL settings.",
             ) from e
-        raise HTTPException(status_code=502, detail="Groq API request failed. Please try again later.") from e
+        raise HTTPException(status_code=502, detail=f"LLM API request failed: {str(e)}") from e
 
-    content = response.choices[0].message.content
-    raw = content.strip() if content else ""
-    # Remove markdown code block syntax even if LLM added prefix text
-    raw = re.sub(r"^.*?```(?:json)?\s*", "", raw, flags=re.DOTALL)
-    raw = re.sub(r"\s*```.*?$", "", raw, flags=re.DOTALL)
-    return json.loads(raw)
+    content = response.choices[0].message.content or "{}"
+    data = extract_json_payload(content)
+    if not data:
+        raise json.JSONDecodeError("Invalid JSON from LLM", content, 0)
+    return data
 
 
 @app.get("/")
@@ -236,6 +228,7 @@ async def detect_language(request: DetectLanguageRequest):
     return DetectLanguageResponse(language="Python") # simplified for brevity, mock handled in original
 
 
+@app.post("/repo/analyze", response_model=RepositoryIntelligenceResponse)
 @app.post("/repo-intelligence", response_model=RepositoryIntelligenceResponse)
 def repo_intelligence(request: RepositoryIntelligenceRequest):
     try:
@@ -257,6 +250,7 @@ async def apply_fix(request: ApplyFixRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
+@app.post("/repo/architecture", response_model=ArchitectureAnalysisResponse)
 @app.post("/architecture/analysis", response_model=ArchitectureAnalysisResponse)
 def get_architecture_analysis(request: ArchitectureAnalysisRequest):
     try:
@@ -267,6 +261,7 @@ def get_architecture_analysis(request: ArchitectureAnalysisRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
+@app.post("/repo/roadmap", response_model=ArchitectureRoadmapResponse)
 @app.post("/architecture/roadmap", response_model=ArchitectureRoadmapResponse)
 def get_architecture_roadmap(request: ArchitectureAnalysisRequest):
     try:
@@ -277,6 +272,7 @@ def get_architecture_roadmap(request: ArchitectureAnalysisRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
+@app.post("/repo/technical-debt", response_model=TechnicalDebtResponse)
 @app.post("/technical-debt", response_model=TechnicalDebtResponse)
 def get_technical_debt(request: TechnicalDebtRequest):
     try:
@@ -290,11 +286,12 @@ def get_technical_debt(request: TechnicalDebtRequest):
 @app.post("/repo/traverse", response_model=RepositoryTraversalResponse)
 def repo_traverse(request: RepositoryIntelligenceRequest):
     try:
-        result = RepositoryScanner.traverse_repository(request.files)
+        result = RepositoryTraversal.traverse_repository(request.files)
         return RepositoryTraversalResponse(**result)
     except Exception as e:
         raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
+@app.post("/repo/cross-file", response_model=CrossFileAnalysisResponse)
 @app.post("/repo/cross-file-analysis", response_model=CrossFileAnalysisResponse)
 def repo_cross_file(request: ChangeImpactRequest): # Using ChangeImpactRequest since it has files & traversal_data
     try:
@@ -319,6 +316,7 @@ def repo_dead_code(request: ChangeImpactRequest): # Using ChangeImpactRequest fo
     except Exception as e:
         raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
+@app.post("/repo/dependency-maps", response_model=DependencyMapResponse)
 @app.post("/repo/dependencies", response_model=DependencyMapResponse)
 def repo_dependencies(request: ChangeImpactRequest):
     try:
@@ -352,6 +350,7 @@ def repo_health(request: ChangeImpactRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
+@app.post("/repo/memory", response_model=RepositoryMemoryResponse)
 @app.post("/repo/v2/memory", response_model=RepositoryMemoryResponse)
 def repo_memory(request: RepositoryMemoryRequest):
     try:
@@ -360,6 +359,7 @@ def repo_memory(request: RepositoryMemoryRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
+@app.post("/repo/timeline", response_model=RepositoryTimelineResponse)
 @app.post("/repo/v2/timeline", response_model=RepositoryTimelineResponse)
 def repo_timeline(request: RepositoryTimelineRequest):
     try:
@@ -368,6 +368,8 @@ def repo_timeline(request: RepositoryTimelineRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
+@app.post("/repo/predict-bugs", response_model=BugPredictionResponse)
+@app.post("/repo/bug-prediction", response_model=BugPredictionResponse)
 @app.post("/repo/v2/bug-prediction", response_model=BugPredictionResponse)
 def repo_bug_prediction(request: BugPredictionRequest):
     try:
@@ -376,6 +378,7 @@ def repo_bug_prediction(request: BugPredictionRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
+@app.post("/repo/risk-heatmap", response_model=RiskHeatmapResponse)
 @app.post("/repo/v2/risk-heatmap", response_model=RiskHeatmapResponse)
 def repo_risk_heatmap(request: RiskHeatmapRequest):
     try:
@@ -384,6 +387,8 @@ def repo_risk_heatmap(request: RiskHeatmapRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
+@app.post("/repo/onboarding-plan", response_model=OnboardingAssistantResponse)
+@app.post("/repo/onboarding", response_model=OnboardingAssistantResponse)
 @app.post("/repo/v2/onboarding", response_model=OnboardingAssistantResponse)
 def repo_onboarding(request: OnboardingAssistantRequest):
     try:
@@ -392,6 +397,8 @@ def repo_onboarding(request: OnboardingAssistantRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
+@app.post("/repo/decision-analysis", response_model=DecisionAnalyzerResponse)
+@app.post("/repo/decision-analyzer", response_model=DecisionAnalyzerResponse)
 @app.post("/repo/v2/decision-analyzer", response_model=DecisionAnalyzerResponse)
 def repo_decision_analyzer(request: DecisionAnalyzerRequest):
     try:
@@ -400,6 +407,8 @@ def repo_decision_analyzer(request: DecisionAnalyzerRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
+@app.post("/repo/migration-plan", response_model=MigrationPlannerResponse)
+@app.post("/repo/migration-planner", response_model=MigrationPlannerResponse)
 @app.post("/repo/v2/migration-planner", response_model=MigrationPlannerResponse)
 def repo_migration_planner(request: MigrationPlannerRequest):
     try:
@@ -408,6 +417,8 @@ def repo_migration_planner(request: MigrationPlannerRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
+@app.post("/repo/refactoring-simulation", response_model=RefactoringSimulatorResponse)
+@app.post("/repo/refactoring-simulator", response_model=RefactoringSimulatorResponse)
 @app.post("/repo/v2/refactoring-simulator", response_model=RefactoringSimulatorResponse)
 def repo_refactoring_simulator(request: RefactoringSimulatorRequest):
     try:
@@ -416,6 +427,7 @@ def repo_refactoring_simulator(request: RefactoringSimulatorRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
+@app.post("/repo/release-readiness", response_model=ReleaseReadinessResponse)
 @app.post("/repo/v2/release-readiness", response_model=ReleaseReadinessResponse)
 def repo_release_readiness(request: ReleaseReadinessRequest):
     try:
@@ -424,6 +436,7 @@ def repo_release_readiness(request: ReleaseReadinessRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
 
+@app.post("/repo/engineering-cost", response_model=EngineeringCostResponse)
 @app.post("/repo/v2/engineering-cost", response_model=EngineeringCostResponse)
 def repo_engineering_cost(request: EngineeringCostRequest):
     try:
@@ -518,10 +531,13 @@ async def chat_endpoint(request: ChatRequest):
                 stream=True
             )
             for chunk in stream:
-                content = chunk.choices[0].delta.content
+                if not chunk.choices:
+                    continue
+                delta = chunk.choices[0].delta
+                content = getattr(delta, "content", None)
                 if content:
                     yield f"data: {content}\n\n"
-        except GroqError:
+        except Exception:
             yield "data: Sorry, the AI model is temporarily unavailable. Please try again.\n\n"
         yield "data: [DONE]\n\n"
 

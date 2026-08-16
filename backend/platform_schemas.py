@@ -9,6 +9,7 @@ from models import FileEntry
 
 
 Severity = Literal["critical", "high", "medium", "low", "info"]
+NodeType = Literal["file", "function", "class", "dependency", "api", "test", "owner"]
 WorkflowType = Literal["pr_review_swarm", "auto_fix_verifier", "release_captain"]
 WorkflowStatus = Literal["queued", "running", "waiting_approval", "completed", "rejected", "failed", "pending"]
 
@@ -218,7 +219,7 @@ class KnowledgeGraphBuildRequest(BaseModel):
 
 class KnowledgeGraphNode(BaseModel):
     id: str
-    type: Literal["file", "function", "class", "dependency", "api", "test", "owner"]
+    type: NodeType
     name: str
     file_path: str
     line_start: Optional[int] = None

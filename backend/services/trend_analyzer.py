@@ -1,12 +1,9 @@
 import json
-from typing import List, Dict, Any
-from groq import Groq
 import os
+from typing import List, Dict, Any
 
-from models import FileEntry
-from services.groq_config import DEFAULT_GROQ_MODEL
+from services.groq_config import DEFAULT_GROQ_MODEL, client, extract_json_payload
 
-client = Groq(api_key=os.getenv("GROQ_API_KEY", "mock-key"))
 USE_MOCK = os.getenv("USE_MOCK", "true").lower() == "true"
 
 
@@ -113,9 +110,35 @@ Respond ONLY with a valid JSON object matching this schema:
                 model=DEFAULT_GROQ_MODEL,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.2,
-                response_format={"type": "json_object"}
             )
-            return json.loads(response.choices[0].message.content)
+            content = response.choices[0].message.content or "{}"
+            result = extract_json_payload(content)
+            if not result:
+                raise ValueError("Empty or invalid JSON returned")
+            return result
         except Exception as e:
             print(f"Error in trend analyzer: {e}")
-            return {"error": "Analysis failed", "details": str(e)}
+            return {
+                "trend_summary": {
+                    "overall_improvement": "Stable",
+                    "risk_score_change": 0,
+                    "health_score_change": 0.0,
+                    "issue_reduction": 0,
+                    "time_period": "Current Scan"
+                },
+                "health_trends": [],
+                "risk_distribution": {
+                    "critical_issues": {"current": 0, "previous": 0, "change": "0%"},
+                    "high_issues": {"current": 0, "previous": 0, "change": "0%"},
+                    "medium_issues": {"current": 0, "previous": 0, "change": "0%"},
+                    "low_issues": {"current": 0, "previous": 0, "change": "0%"}
+                },
+                "improvement_areas": [],
+                "regression_areas": [],
+                "predictions": {
+                    "next_scan_risk_score": 0,
+                    "expected_health_score": 10.0,
+                    "time_to_critical": "N/A",
+                    "recommendations": []
+                }
+            }

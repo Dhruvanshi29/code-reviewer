@@ -1,5 +1,5 @@
 import json
-from services.groq_config import DEFAULT_GROQ_MODEL
+from services.groq_config import DEFAULT_GROQ_MODEL, extract_json_payload
 
 def get_mock_auto_fix(code: str, issue: dict) -> dict:
     lines = code.split('\n')
@@ -39,15 +39,16 @@ Return ONLY a valid JSON object:
   "commit_message": "..."
 }}
 """
-    response = client.chat.completions.create(
-        model=DEFAULT_GROQ_MODEL,
-        messages=[{"role": "user", "content": prompt}],
-        temperature=0.1
-    )
-    raw = response.choices[0].message.content.strip()
     try:
-        if raw.startswith("```json"):
-            raw = raw[7:-3]
-        return json.loads(raw)
-    except:
+        response = client.chat.completions.create(
+            model=DEFAULT_GROQ_MODEL,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.1
+        )
+        content = response.choices[0].message.content or "{}"
+        result = extract_json_payload(content)
+        if not result:
+            return get_mock_auto_fix(code, issue)
+        return result
+    except Exception:
         return get_mock_auto_fix(code, issue)

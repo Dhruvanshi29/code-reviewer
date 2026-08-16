@@ -107,7 +107,7 @@ def search_semantic_index(
             f"matched node type {node.type}",
             f"file {node.file_path}",
         ]
-        tags = [node.type]
+        tags: list[str] = [str(node.type)]
         if metadata.get("critical"):
             tags.append("critical")
         if metadata.get("riskier"):

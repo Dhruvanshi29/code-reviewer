@@ -1,11 +1,8 @@
-import json
-from typing import Dict, Any
-from groq import Groq
 import os
+from typing import Dict, Any
 
-from services.groq_config import DEFAULT_GROQ_MODEL
+from services.groq_config import DEFAULT_GROQ_MODEL, client, extract_json_payload
 
-client = Groq(api_key=os.getenv("GROQ_API_KEY", "mock-key"))
 USE_MOCK = os.getenv("USE_MOCK", "true").lower() == "true"
 
 class RepositoryTimelineEngine:
@@ -28,6 +25,8 @@ class RepositoryTimelineEngine:
         prompt = f"""
 You are an AI Repository Timeline Analyzer. Generate a simulated 4-month historical evolution of health scores for a repository.
 
+Repository URL / Key: {repository_url}
+
 Respond ONLY with a valid JSON object matching this schema:
 {{
     "snapshots": [
@@ -48,9 +47,12 @@ Respond ONLY with a valid JSON object matching this schema:
                 model=DEFAULT_GROQ_MODEL,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.3,
-                response_format={"type": "json_object"}
             )
-            return json.loads(response.choices[0].message.content)
+            content = response.choices[0].message.content or "{}"
+            result = extract_json_payload(content)
+            if not result:
+                raise ValueError("Empty or invalid JSON returned")
+            return result
         except Exception as e:
             print(f"Error in repository timeline engine: {e}")
             return {"snapshots": [], "evolution_summary": "Unknown"}

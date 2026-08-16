@@ -3,9 +3,22 @@ import { BrainCircuit, BookOpen, Database, Map } from 'lucide-react'
 import { getOnboardingPlan } from '../api/reviewApi'
 import { useReviewStore } from '../store/reviewStore'
 
+interface LearningDayPlan {
+  day: number
+  topics: string[]
+}
+
+interface OnboardingPlanData {
+  learning_plan: LearningDayPlan[]
+  architecture_overview?: string
+  key_modules?: string[]
+  critical_services?: string[]
+  important_database_tables?: string[]
+}
+
 export default function OnboardingDashboard() {
   const [loading, setLoading] = useState(true)
-  const [plan, setPlan] = useState<any>(null)
+  const [plan, setPlan] = useState<OnboardingPlanData | null>(null)
 
   const { files } = useReviewStore()
 
@@ -43,7 +56,7 @@ export default function OnboardingDashboard() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-6 mb-6 md:mb-8">
-        {plan?.learning_plan.map((dayPlan: any, idx: number) => (
+        {plan?.learning_plan.map((dayPlan, idx: number) => (
           <div key={idx} className="bg-neutral-900/50 border border-emerald-900/50 rounded-xl p-4 md:p-6 shadow-lg shadow-emerald-900/10">
             <h3 className="text-lg md:text-xl font-semibold text-emerald-400 mb-3 md:mb-4 flex items-center gap-2">
               <BookOpen className="w-4 h-4 md:w-5 md:h-5" /> Day {dayPlan.day}
@@ -66,7 +79,7 @@ export default function OnboardingDashboard() {
               <Map className="w-4 h-4 md:w-5 md:h-5 text-indigo-400" /> Critical Services
            </h3>
            <div className="flex flex-wrap gap-2">
-             {plan?.critical_services.map((s: string, idx: number) => (
+             {(plan?.critical_services || []).map((s: string, idx: number) => (
                <span key={idx} className="px-2 md:px-3 py-1.5 bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 rounded-lg text-xs md:text-sm">{s}</span>
              ))}
            </div>
@@ -76,7 +89,7 @@ export default function OnboardingDashboard() {
               <Database className="w-4 h-4 md:w-5 md:h-5 text-orange-400" /> Database Entities
            </h3>
            <div className="flex flex-wrap gap-2">
-             {plan?.important_database_tables.map((t: string, idx: number) => (
+             {(plan?.important_database_tables || []).map((t: string, idx: number) => (
                <span key={idx} className="px-2 md:px-3 py-1.5 bg-orange-500/10 border border-orange-500/20 text-orange-300 rounded-lg text-xs md:text-sm">{t}</span>
              ))}
            </div>

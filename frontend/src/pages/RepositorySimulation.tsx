@@ -1,10 +1,16 @@
 import { useState } from 'react'
 import { Brain, Play, AlertOctagon, GitCommit } from 'lucide-react'
 
+interface SimulationResult {
+  scenario: string
+  failure_chain: string[]
+  impact_level: string
+}
+
 export default function RepositorySimulation() {
   const [scenario, setScenario] = useState('What happens if the Stripe Payment API goes down?')
   const [running, setRunning] = useState(false)
-  const [result, setResult] = useState<any>(null)
+  const [result, setResult] = useState<SimulationResult | null>(null)
 
   const simulate = () => {
     setRunning(true)

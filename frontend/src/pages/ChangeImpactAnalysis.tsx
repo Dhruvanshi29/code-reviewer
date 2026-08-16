@@ -1,10 +1,17 @@
 import { useState } from 'react'
 import { GitMerge, Activity, AlertTriangle, ArrowRight } from 'lucide-react'
 
+interface ImpactResult {
+  affected_files: string[]
+  affected_endpoints: string[]
+  affected_workflows: string[]
+  blast_radius: string
+}
+
 export default function ChangeImpactAnalysis() {
   const [targetFile, setTargetFile] = useState('payment_service.py')
   const [analyzing, setAnalyzing] = useState(false)
-  const [result, setResult] = useState<any>(null)
+  const [result, setResult] = useState<ImpactResult | null>(null)
 
   const analyze = () => {
     setAnalyzing(true)

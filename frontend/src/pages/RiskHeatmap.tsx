@@ -3,9 +3,16 @@ import { Target, AlertTriangle, ShieldAlert, FileText } from 'lucide-react'
 import { getRiskHeatmap } from '../api/reviewApi'
 import { useReviewStore } from '../store/reviewStore'
 
+interface RiskHeatmapData {
+  critical_files: string[]
+  high_risk_files: string[]
+  medium_risk_files: string[]
+  low_risk_files: string[]
+}
+
 export default function RiskHeatmap() {
   const [loading, setLoading] = useState(true)
-  const [heatmap, setHeatmap] = useState<any>(null)
+  const [heatmap, setHeatmap] = useState<RiskHeatmapData | null>(null)
 
   const { files } = useReviewStore()
 
@@ -33,10 +40,10 @@ export default function RiskHeatmap() {
   }
 
   const sections = [
-    { title: "Critical Risk", files: heatmap.critical_files, color: "text-rose-500", border: "border-rose-500/30", bg: "bg-rose-500/10", icon: <ShieldAlert className="w-5 h-5" /> },
-    { title: "High Risk", files: heatmap.high_risk_files, color: "text-orange-500", border: "border-orange-500/30", bg: "bg-orange-500/10", icon: <AlertTriangle className="w-5 h-5" /> },
-    { title: "Medium Risk", files: heatmap.medium_risk_files, color: "text-yellow-500", border: "border-yellow-500/30", bg: "bg-yellow-500/10", icon: <Target className="w-5 h-5" /> },
-    { title: "Low Risk", files: heatmap.low_risk_files, color: "text-emerald-500", border: "border-emerald-500/30", bg: "bg-emerald-500/10", icon: <FileText className="w-5 h-5" /> }
+    { title: "Critical Risk", files: heatmap?.critical_files || [], color: "text-rose-500", border: "border-rose-500/30", bg: "bg-rose-500/10", icon: <ShieldAlert className="w-5 h-5" /> },
+    { title: "High Risk", files: heatmap?.high_risk_files || [], color: "text-orange-500", border: "border-orange-500/30", bg: "bg-orange-500/10", icon: <AlertTriangle className="w-5 h-5" /> },
+    { title: "Medium Risk", files: heatmap?.medium_risk_files || [], color: "text-yellow-500", border: "border-yellow-500/30", bg: "bg-yellow-500/10", icon: <Target className="w-5 h-5" /> },
+    { title: "Low Risk", files: heatmap?.low_risk_files || [], color: "text-emerald-500", border: "border-emerald-500/30", bg: "bg-emerald-500/10", icon: <FileText className="w-5 h-5" /> }
   ]
 
   return (

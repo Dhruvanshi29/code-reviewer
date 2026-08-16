@@ -2,9 +2,21 @@ import { useEffect, useState } from 'react'
 import { LineChart, History, ArrowUpRight, ArrowDownRight } from 'lucide-react'
 import { getEngineeringTimeline } from '../api/reviewApi'
 
+interface TimelineSnapshot {
+  month: string
+  health_score: number
+  risk_score: number
+  lines_of_code?: number
+}
+
+interface EngineeringTimelineData {
+  evolution_summary: string
+  snapshots: TimelineSnapshot[]
+}
+
 export default function EngineeringTimeline() {
   const [loading, setLoading] = useState(true)
-  const [timeline, setTimeline] = useState<any>(null)
+  const [timeline, setTimeline] = useState<EngineeringTimelineData | null>(null)
 
   useEffect(() => {
     getEngineeringTimeline("https://github.com/current/repo")
@@ -40,7 +52,7 @@ export default function EngineeringTimeline() {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-6">
-        {timeline?.snapshots.map((snap: any, idx: number) => (
+        {timeline?.snapshots.map((snap, idx: number) => (
           <div key={idx} className="bg-neutral-900/50 border border-neutral-800 rounded-xl p-3 md:p-6 relative overflow-hidden group hover:border-cyan-500/50 transition-colors">
             <div className="absolute -right-3 md:-right-4 -top-3 md:-top-4 w-16 h-16 md:w-24 md:h-24 bg-cyan-500/10 rounded-full blur-xl md:blur-2xl group-hover:bg-cyan-500/20 transition-all"></div>
             <h3 className="text-base md:text-lg font-semibold text-neutral-300 mb-3 md:mb-4">{snap.month}</h3>

@@ -19,17 +19,25 @@ export default function KnowledgeGraphExplorer() {
   const [graph, setGraph] = useState<KnowledgeGraphResponse | null>(null)
   const [activeType, setActiveType] = useState<'all' | KnowledgeGraphNode['type']>('all')
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(files.length > 0)
 
   useEffect(() => {
     if (files.length === 0) return
-    setLoading(true)
+    let isMounted = true
     buildKnowledgeGraph(files)
       .then((data) => {
-        setGraph(data)
-        setSelectedNodeId(data.nodes[0]?.id ?? null)
+        if (isMounted) {
+          setGraph(data)
+          setSelectedNodeId(data.nodes[0]?.id ?? null)
+        }
       })
-      .finally(() => setLoading(false))
+      .finally(() => {
+        if (isMounted) setLoading(false)
+      })
+
+    return () => {
+      isMounted = false
+    }
   }, [files])
 
   const filteredNodes = useMemo(() => {

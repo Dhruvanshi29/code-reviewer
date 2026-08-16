@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useReviewStore } from '../store/reviewStore'
+import { applyFix } from '../api/reviewApi'
 
 type Filter = 'All' | 'High' | 'Medium' | 'Low'
 
@@ -67,7 +68,6 @@ export default function IssuesList({ onIssueClick }: { onIssueClick?: (line: num
     setFixing(true)
     setError(null)
     try {
-      const { applyFix } = await import('../api/reviewApi')
       const fixed = await applyFix(code, issue)
       setFixedCode(fixed)
       setShowComparison(true)

@@ -1,18 +1,16 @@
-import { useEffect, useState } from 'react'
-import { Users, AlertTriangle, ShieldCheck, Activity, CheckCircle, XCircle } from 'lucide-react'
-import { aggregateByTeam } from '../api/reviewApi'
+import { useEffect, useState, useMemo } from 'react'
+import { Users, AlertTriangle, Activity, CheckCircle } from 'lucide-react'
+import { aggregateByTeam, type TeamAggregationData } from '../api/reviewApi'
 import { useReviewStore } from '../store/reviewStore'
 
 export default function TeamAggregationDashboard() {
-  const [loading, setLoading] = useState(true)
-  const [teamData, setTeamData] = useState<any>(null)
-  const [teamMapping, setTeamMapping] = useState<any>({})
-
   const { files } = useReviewStore()
+  const [loading, setLoading] = useState(files.length > 0)
+  const [teamData, setTeamData] = useState<TeamAggregationData | null>(null)
 
-  useEffect(() => {
-    // Default team mapping for demo
-    const mapping: any = {}
+  // Default team mapping for demo / analysis
+  const teamMapping = useMemo<Record<string, string>>(() => {
+    const mapping: Record<string, string> = {}
     files.forEach(file => {
       if (file.name.includes('payment') || file.name.includes('invoice') || file.name.includes('billing')) {
         mapping[file.name] = 'Payment Team'
@@ -21,18 +19,27 @@ export default function TeamAggregationDashboard() {
       } else if (file.name.includes('database') || file.name.includes('utils') || file.name.includes('config')) {
         mapping[file.name] = 'Core Team'
       } else {
-        mapping[file.name] = 'Other Team'
+        mapping[file.name] = 'Platform Team'
       }
     })
-    setTeamMapping(mapping)
+    return mapping
   }, [files])
 
   useEffect(() => {
-    if (Object.keys(teamMapping).length > 0) {
-      aggregateByTeam(files, teamMapping)
-        .then(data => setTeamData(data))
-        .catch(err => console.error(err))
-        .finally(() => setLoading(false))
+    if (files.length === 0) return
+
+    let isMounted = true
+    aggregateByTeam(files, teamMapping)
+      .then(data => {
+        if (isMounted) setTeamData(data)
+      })
+      .catch(err => console.error(err))
+      .finally(() => {
+        if (isMounted) setLoading(false)
+      })
+
+    return () => {
+      isMounted = false
     }
   }, [teamMapping, files])
 
@@ -101,7 +108,7 @@ export default function TeamAggregationDashboard() {
 
         {/* Team Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-          {teams.map((team: any, idx: number) => (
+          {teams.map((team, idx: number) => (
             <div key={idx} className="bg-neutral-900/50 border border-neutral-800 rounded-xl md:rounded-2xl p-4 md:p-6">
               <div className="flex items-center justify-between mb-3 md:mb-4">
                 <div className="flex items-center gap-2 md:gap-3">

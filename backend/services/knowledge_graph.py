@@ -12,17 +12,17 @@ from uuid import NAMESPACE_URL, uuid5
 
 from models import FileEntry
 from platform_schemas import (
-    EvidenceRecord,
     KnowledgeGraphEdge,
     KnowledgeGraphNode,
     KnowledgeGraphResponse,
     KnowledgeGraphSummary,
+    NodeType,
 )
 from services.dependency_mapper import DependencyMapper
 from services.evidence_support import extract_evidence
 from services.onboarding_assistant import OnboardingAssistantEngine
 from services.repository_memory import RepositoryMemoryEngine
-from services.repository_traversal import RepositoryScanner
+from services.repository_traversal import RepositoryTraversal
 
 
 PYTHON_API_DECORATORS = {"get", "post", "put", "delete", "patch"}
@@ -217,7 +217,7 @@ def build_repository_knowledge_graph(repository_key: str, repository_url: str | 
     owner_patterns = _top_level_owner_patterns(normalized_files)
     dependency_manifests = _external_dependency_names(normalized_files)
 
-    traversal_data = RepositoryScanner.traverse_repository(normalized_files)
+    traversal_data = RepositoryTraversal.traverse_repository(normalized_files)
     dependency_maps = DependencyMapper.generate_dependency_maps(normalized_files, traversal_data)
     onboarding = OnboardingAssistantEngine.generate_onboarding_plan(normalized_files)
     memory = RepositoryMemoryEngine.analyze_memory(repository_url or repository_key, normalized_files)
@@ -382,7 +382,7 @@ def build_repository_knowledge_graph(repository_key: str, repository_url: str | 
             )
 
         for function in symbol_data["functions"]:
-            function_type = "test" if function.get("kind") == "test" or "test" in PurePosixPath(file.name).parts else "function"
+            function_type: NodeType = "test" if function.get("kind") == "test" or "test" in PurePosixPath(file.name).parts else "function"
             function_node_id = _make_id(function_type, repository_key, file.name, function["name"], str(function["line"]))
             function_evidence = extract_evidence(
                 normalized_files,
@@ -565,8 +565,8 @@ def build_repository_knowledge_graph(repository_key: str, repository_url: str | 
         nodes=list(nodes.values()),
         edges=edges,
         summary=KnowledgeGraphSummary(
-            node_counts=dict(node_counts),
-            edge_counts=dict(edge_counts),
+            node_counts={str(k): v for k, v in node_counts.items()},
+            edge_counts={str(k): v for k, v in edge_counts.items()},
             critical_files=sorted(critical_files),
             important_apis=sorted(important_apis),
             files_riskier=sorted(riskier_files),

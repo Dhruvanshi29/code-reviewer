@@ -1,14 +1,11 @@
 import { useEffect, useState } from 'react'
-import { TrendingUp, TrendingDown, Activity, AlertTriangle, BarChart3, Clock, CheckCircle } from 'lucide-react'
-import { analyzeTrends } from '../api/reviewApi'
-import { useReviewStore } from '../store/reviewStore'
+import { TrendingUp, TrendingDown, Activity, AlertTriangle, CheckCircle } from 'lucide-react'
+import { analyzeTrends, type TrendAnalysisData } from '../api/reviewApi'
 
 export default function TrendAnalysisDashboard() {
   const [loading, setLoading] = useState(true)
-  const [trendData, setTrendData] = useState<any>(null)
-  const [scanHistory, setScanHistory] = useState<any[]>([])
-
-  const { files } = useReviewStore()
+  const [trendData, setTrendData] = useState<TrendAnalysisData | null>(null)
+  const [scanHistory, setScanHistory] = useState<Array<Record<string, unknown>>>([])
 
   useEffect(() => {
     const loadHistory = async () => {
@@ -136,7 +133,7 @@ export default function TrendAnalysisDashboard() {
 
         {/* Health Trends */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
-          {health_trends.map((trend: any, idx: number) => (
+          {health_trends.map((trend, idx: number) => (
             <div key={idx} className="bg-neutral-900/50 border border-neutral-800 p-4 md:p-6 rounded-xl md:rounded-2xl">
               <div className="flex items-center justify-between mb-3 md:mb-4">
                 <h3 className="text-neutral-400 font-semibold capitalize text-sm md:text-base">{trend.metric.replace('_', ' ')}</h3>
@@ -160,7 +157,7 @@ export default function TrendAnalysisDashboard() {
         <div className="bg-neutral-900/50 border border-neutral-800 rounded-xl md:rounded-2xl p-4 md:p-6">
           <h3 className="text-base md:text-lg font-semibold text-white mb-3 md:mb-4">Risk Distribution Changes</h3>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
-            {Object.entries(risk_distribution).map(([key, value]: [string, any], idx: number) => (
+            {Object.entries(risk_distribution).map(([key, value], idx: number) => (
               <div key={idx} className="bg-neutral-950 border border-neutral-800 p-3 md:p-4 rounded-lg md:rounded-xl">
                 <div className="text-xs md:text-sm font-semibold text-neutral-400 uppercase mb-2 capitalize">{key.replace('_', ' ')}</div>
                 <div className="flex items-baseline gap-2 mb-1">

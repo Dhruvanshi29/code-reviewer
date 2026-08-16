@@ -1,6 +1,5 @@
 import json
-import re
-from services.groq_config import DEFAULT_GROQ_MODEL
+from services.groq_config import DEFAULT_GROQ_MODEL, extract_json_payload
 
 def get_mock_architecture_analysis() -> dict:
     return {
@@ -47,17 +46,18 @@ Return ONLY a valid JSON object:
   "recommendations": ["rec1", "rec2"]
 }}
 """
-    response = client.chat.completions.create(
-        model=DEFAULT_GROQ_MODEL,
-        messages=[{"role": "user", "content": prompt}],
-        temperature=0.2
-    )
-    raw = response.choices[0].message.content.strip()
-    raw = re.sub(r"^.*?```(?:json)?\s*", "", raw, flags=re.DOTALL)
-    raw = re.sub(r"\s*```.*?$", "", raw, flags=re.DOTALL)
     try:
-        return json.loads(raw)
-    except:
+        response = client.chat.completions.create(
+            model=DEFAULT_GROQ_MODEL,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.2
+        )
+        content = response.choices[0].message.content or "{}"
+        result = extract_json_payload(content)
+        if not result:
+            return get_mock_architecture_analysis()
+        return result
+    except Exception:
         return get_mock_architecture_analysis()
 
 def generate_roadmap(files: list, intelligence: dict, use_mock: bool, client=None) -> dict:
@@ -78,15 +78,16 @@ Return ONLY a valid JSON object:
   "engineering_roadmap": [{{"month": "Month 5", "goal": "..."}}]
 }}
 """
-    response = client.chat.completions.create(
-        model=DEFAULT_GROQ_MODEL,
-        messages=[{"role": "user", "content": prompt}],
-        temperature=0.2
-    )
-    raw = response.choices[0].message.content.strip()
-    raw = re.sub(r"^.*?```(?:json)?\s*", "", raw, flags=re.DOTALL)
-    raw = re.sub(r"\s*```.*?$", "", raw, flags=re.DOTALL)
     try:
-        return json.loads(raw)
-    except:
+        response = client.chat.completions.create(
+            model=DEFAULT_GROQ_MODEL,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.2
+        )
+        content = response.choices[0].message.content or "{}"
+        result = extract_json_payload(content)
+        if not result:
+            return get_mock_architecture_roadmap()
+        return result
+    except Exception:
         return get_mock_architecture_roadmap()

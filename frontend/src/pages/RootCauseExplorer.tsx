@@ -1,10 +1,18 @@
 import { useState } from 'react'
 import { ShieldAlert, Bug, ArrowDown, Settings } from 'lucide-react'
 
+interface RootCauseResult {
+  issue: string
+  root_cause: string
+  affected_files: string[]
+  affected_modules: string[]
+  recommended_fix: string
+}
+
 export default function RootCauseExplorer() {
   const [issue, setIssue] = useState('Slow database query on login endpoint')
   const [analyzing, setAnalyzing] = useState(false)
-  const [result, setResult] = useState<any>(null)
+  const [result, setResult] = useState<RootCauseResult | null>(null)
 
   const analyze = () => {
     setAnalyzing(true)

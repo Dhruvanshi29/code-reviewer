@@ -1,15 +1,24 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, ShieldAlert, Activity, Bug, BarChart3, ArrowRight, FileText, CheckCircle, XCircle } from 'lucide-react'
-import { getBugIntelligence, scanRepository, analyzeFailurePropagation, analyzeCrossFileBugs } from '../api/reviewApi'
+import { AlertTriangle, ShieldAlert, Activity, Bug, BarChart3, ArrowRight, FileText, CheckCircle } from 'lucide-react'
+import {
+  getBugIntelligence,
+  scanRepository,
+  analyzeFailurePropagation,
+  analyzeCrossFileBugs,
+  type BugIntelligenceData,
+  type RepositoryScanData,
+  type FailurePropagationData,
+  type CrossFileBugsData,
+} from '../api/reviewApi'
 import { useReviewStore } from '../store/reviewStore'
 
 export default function BugIntelligenceDashboard() {
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<'overview' | 'risks' | 'propagation' | 'cross-file'>('overview')
-  const [intelligence, setIntelligence] = useState<any>(null)
-  const [scanData, setScanData] = useState<any>(null)
-  const [propagationData, setPropagationData] = useState<any>(null)
-  const [crossFileData, setCrossFileData] = useState<any>(null)
+  const [intelligence, setIntelligence] = useState<BugIntelligenceData | null>(null)
+  const [scanData, setScanData] = useState<RepositoryScanData | null>(null)
+  const [propagationData, setPropagationData] = useState<FailurePropagationData | null>(null)
+  const [crossFileData, setCrossFileData] = useState<CrossFileBugsData | null>(null)
 
   const { files } = useReviewStore()
 
@@ -91,10 +100,10 @@ export default function BugIntelligenceDashboard() {
 
         {/* Overview Tabs */}
         <div className="flex gap-2 border-b border-neutral-800 overflow-x-auto">
-          {['overview', 'risks', 'propagation', 'cross-file'].map((tab) => (
+          {(['overview', 'risks', 'propagation', 'cross-file'] as const).map((tab) => (
             <button
               key={tab}
-              onClick={() => setActiveTab(tab as any)}
+              onClick={() => setActiveTab(tab)}
               className={`px-4 md:px-6 py-2 md:py-3 text-xs md:text-sm font-semibold whitespace-nowrap transition-colors ${
                 activeTab === tab
                   ? 'text-emerald-400 border-b-2 border-emerald-500'
@@ -183,6 +192,39 @@ export default function BugIntelligenceDashboard() {
               </div>
             </div>
 
+            {/* Module Architecture Summary from Scan */}
+            {scanData?.module_analysis && (
+              <div className="bg-neutral-900/50 border border-neutral-800 rounded-xl md:rounded-2xl p-4 md:p-6">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2 md:gap-3">
+                    <BarChart3 className="w-5 h-5 text-indigo-400" />
+                    <h3 className="text-base md:text-lg font-semibold text-white">Repository Module Architecture</h3>
+                  </div>
+                  <span className="text-xs bg-indigo-500/20 text-indigo-300 font-semibold px-2.5 py-1 rounded-full">
+                    {scanData.module_analysis.total_modules} Total Modules
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-4">
+                  <div className="bg-neutral-950 p-3 rounded-xl border border-neutral-800/80">
+                    <div className="text-xs text-neutral-400 uppercase font-medium">Avg Coverage</div>
+                    <div className="text-2xl font-bold text-white mt-1">{scanData.module_analysis.average_test_coverage}%</div>
+                  </div>
+                  <div className="bg-neutral-950 p-3 rounded-xl border border-neutral-800/80">
+                    <div className="text-xs text-neutral-400 uppercase font-medium">Tested Modules</div>
+                    <div className="text-2xl font-bold text-emerald-400 mt-1">{scanData.module_analysis.modules_with_tests}</div>
+                  </div>
+                  <div className="bg-neutral-950 p-3 rounded-xl border border-neutral-800/80">
+                    <div className="text-xs text-neutral-400 uppercase font-medium">Untested Modules</div>
+                    <div className="text-2xl font-bold text-rose-400 mt-1">{scanData.module_analysis.modules_without_tests}</div>
+                  </div>
+                  <div className="bg-neutral-950 p-3 rounded-xl border border-neutral-800/80">
+                    <div className="text-xs text-neutral-400 uppercase font-medium">Complex Modules</div>
+                    <div className="text-2xl font-bold text-orange-400 mt-1">{scanData.module_analysis.most_complex_modules?.length || 0}</div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Critical Files */}
             <div className="bg-neutral-900/50 border border-neutral-800 rounded-xl md:rounded-2xl p-4 md:p-6">
               <h3 className="text-base md:text-lg font-semibold text-white mb-3 md:mb-4">Critical Files Requiring Attention</h3>
@@ -203,7 +245,7 @@ export default function BugIntelligenceDashboard() {
             <div className="bg-neutral-900/50 border border-neutral-800 rounded-xl md:rounded-2xl p-4 md:p-6">
               <h3 className="text-base md:text-lg font-semibold text-white mb-3 md:mb-4">Top Recommendations</h3>
               <div className="space-y-3 md:space-y-4">
-                {recommendations.slice(0, 3).map((rec: any, idx: number) => (
+                {recommendations.slice(0, 3).map((rec, idx: number) => (
                   <div key={idx} className="bg-neutral-950 border border-neutral-800 p-3 md:p-4 rounded-lg md:rounded-xl flex items-start gap-3 md:gap-4">
                     <div className={`w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
                       rec.priority === 'Critical' ? 'bg-rose-500/10 text-rose-500' :
@@ -239,7 +281,7 @@ export default function BugIntelligenceDashboard() {
           <div className="space-y-4 md:space-y-6 animate-in fade-in duration-500">
             <h2 className="text-xl md:text-2xl font-bold text-white">File Risk Analysis</h2>
             <div className="grid grid-cols-1 gap-3 md:gap-4">
-              {file_risks.map((risk: any, idx: number) => (
+              {file_risks.map((risk, idx: number) => (
                 <div key={idx} className={`bg-neutral-900/50 border ${getRiskColor(risk.risk_level)} rounded-xl md:rounded-2xl p-4 md:p-6`}>
                   <div className="flex items-start justify-between mb-3 md:mb-4">
                     <div className="flex items-center gap-2 md:gap-3">
@@ -258,19 +300,19 @@ export default function BugIntelligenceDashboard() {
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-3 md:mb-4">
                     <div className="bg-neutral-950/50 p-2 md:p-3 rounded-lg">
                       <div className="text-xs text-neutral-500 uppercase">Confidence</div>
-                      <div className="font-bold text-white">{risk.confidence}%</div>
+                      <div className="font-bold text-white">{risk.confidence ?? 90}%</div>
                     </div>
                     <div className="bg-neutral-950/50 p-2 md:p-3 rounded-lg">
                       <div className="text-xs text-neutral-500 uppercase">Complexity</div>
-                      <div className="font-bold text-white">{risk.metrics.cyclomatic_complexity}</div>
+                      <div className="font-bold text-white">{risk.metrics?.cyclomatic_complexity ?? 'N/A'}</div>
                     </div>
                     <div className="bg-neutral-950/50 p-2 md:p-3 rounded-lg">
                       <div className="text-xs text-neutral-500 uppercase">Test Coverage</div>
-                      <div className="font-bold text-white">{risk.metrics.test_coverage}%</div>
+                      <div className="font-bold text-white">{risk.metrics?.test_coverage ?? 0}%</div>
                     </div>
                     <div className="bg-neutral-950/50 p-2 md:p-3 rounded-lg">
                       <div className="text-xs text-neutral-500 uppercase">Dependencies</div>
-                      <div className="font-bold text-white">{risk.metrics.dependencies_count}</div>
+                      <div className="font-bold text-white">{risk.metrics?.dependencies_count ?? 0}</div>
                     </div>
                   </div>
 
@@ -296,7 +338,7 @@ export default function BugIntelligenceDashboard() {
           <div className="space-y-4 md:space-y-6 animate-in fade-in duration-500">
             <h2 className="text-xl md:text-2xl font-bold text-white">Failure Propagation Analysis</h2>
             <div className="space-y-3 md:space-y-4">
-              {propagationData.failure_chains.map((chain: any, idx: number) => (
+              {propagationData.failure_chains.map((chain, idx: number) => (
                 <div key={idx} className="bg-neutral-900/50 border border-neutral-800 rounded-xl md:rounded-2xl p-4 md:p-6">
                   <div className="flex items-start gap-3 md:gap-4 mb-3 md:mb-4">
                     <div className="w-10 h-10 md:w-12 md:h-12 rounded-full bg-rose-500/10 flex items-center justify-center flex-shrink-0">
@@ -345,7 +387,7 @@ export default function BugIntelligenceDashboard() {
                           chain.cascading_risk === 'High' ? 'text-orange-500' :
                           'text-yellow-500'
                         }`}>
-                          {chain.cascading_risk}
+                          {chain.cascading_risk || 'Moderate'}
                         </div>
                       </div>
                     </div>
@@ -361,7 +403,7 @@ export default function BugIntelligenceDashboard() {
           <div className="space-y-4 md:space-y-6 animate-in fade-in duration-500">
             <h2 className="text-xl md:text-2xl font-bold text-white">Cross-File Issues</h2>
             <div className="grid grid-cols-1 gap-3 md:gap-4">
-              {crossFileData.findings.map((finding: any, idx: number) => (
+              {crossFileData.findings.map((finding, idx: number) => (
                 <div key={idx} className={`bg-neutral-900/50 border ${
                   finding.severity === 'Critical' ? 'border-rose-500/30' :
                   finding.severity === 'High' ? 'border-orange-500/30' :
@@ -403,7 +445,7 @@ export default function BugIntelligenceDashboard() {
                     <div>
                       <h4 className="text-xs md:text-sm font-semibold text-neutral-500 uppercase mb-2">Affected Functions</h4>
                       <div className="flex flex-wrap gap-2">
-                        {finding.affected_functions.map((f: string, fIdx: number) => (
+                        {(finding.affected_functions || []).map((f: string, fIdx: number) => (
                           <span key={fIdx} className="px-2 py-1 bg-neutral-950 border border-neutral-800 rounded text-xs text-neutral-300 font-mono">{f}()</span>
                         ))}
                       </div>
@@ -415,7 +457,7 @@ export default function BugIntelligenceDashboard() {
                     <p className="text-xs md:text-sm text-neutral-300 mb-2">{finding.recommended_fix}</p>
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-neutral-500">Effort: {finding.estimated_fix_effort}</span>
-                      <span className="text-neutral-500">Duplication Score: {(finding.code_duplication_score * 100).toFixed(0)}%</span>
+                      <span className="text-neutral-500">Duplication Score: {((finding.code_duplication_score ?? 0) * 100).toFixed(0)}%</span>
                     </div>
                   </div>
                 </div>

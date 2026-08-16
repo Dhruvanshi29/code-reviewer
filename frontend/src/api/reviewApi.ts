@@ -25,7 +25,7 @@ export const applyFix = async (code: string, issue: CodeIssue): Promise<string> 
 }
 
 // V2 Engine Endpoints
-export const getRepositoryMemory = async (repository_url: string, files: any[]) => {
+export const getRepositoryMemory = async (repository_url: string, files: Array<{ name: string; content: string }>) => {
   const { data } = await api.post('/repo/v2/memory', { repository_url, files })
   return data
 }
@@ -35,63 +35,291 @@ export const getEngineeringTimeline = async (repository_url: string) => {
   return data
 }
 
-export const getBugPrediction = async (files: any[]) => {
+export const getBugPrediction = async (files: Array<{ name: string; content: string }>) => {
   const { data } = await api.post('/repo/v2/bug-prediction', { files })
   return data
 }
 
-export const getRiskHeatmap = async (files: any[]) => {
+export const getRiskHeatmap = async (files: Array<{ name: string; content: string }>) => {
   const { data } = await api.post('/repo/v2/risk-heatmap', { files })
   return data
 }
 
-export const getOnboardingPlan = async (files: any[]) => {
+export const getOnboardingPlan = async (files: Array<{ name: string; content: string }>) => {
   const { data } = await api.post('/repo/v2/onboarding', { files })
   return data
 }
 
-export const getMigrationPlan = async (migration_goal: string, files: any[]) => {
+export const getMigrationPlan = async (migration_goal: string, files: Array<{ name: string; content: string }>) => {
   const { data } = await api.post('/repo/v2/migration-planner', { migration_goal, files })
   return data
 }
 
-export const getEngineeringCost = async (files: any[]) => {
+export const getEngineeringCost = async (files: Array<{ name: string; content: string }>) => {
   const { data } = await api.post('/repo/v2/engineering-cost', { files })
   return data
 }
 
+export interface RepositoryAnalysis {
+  overall_risk_score: number
+  risk_level: string
+  files_analyzed: number
+  issues_found: number
+  critical_issues: number
+  high_risk_files: string[]
+  medium_risk_files: string[]
+  low_risk_files: string[]
+}
+
+export interface FileRiskMetrics {
+  cyclomatic_complexity?: number
+  file_size_lines?: number
+  dependencies_count?: number
+  incoming_imports?: number
+  outgoing_imports?: number
+  test_coverage?: number
+  functions_count?: number
+  classes_count?: number
+}
+
+export interface FileRisk {
+  file: string
+  risk_score: number
+  risk_level: string
+  confidence?: number
+  reasons: string[]
+  metrics?: FileRiskMetrics
+}
+
+export interface BugIntelligenceRecommendation {
+  priority: string
+  title: string
+  description: string
+  estimated_effort?: string
+  business_impact?: string
+  expected_improvement?: string
+}
+
+export interface BugIntelligenceData {
+  repository_analysis: RepositoryAnalysis
+  file_risks: FileRisk[]
+  cross_file_findings?: Array<{
+    issue_id?: string
+    issue_type: string
+    severity: string
+    problem: string
+    files_involved: string[]
+    affected_functions?: string[]
+    recommended_fix?: string
+    estimated_fix_effort?: string
+    security_risk?: string
+    code_duplication_score?: number
+  }>
+  failure_propagation?: Array<{
+    failure_point: string
+    failure_type?: string
+    direct_impact: string[]
+    secondary_impact: string[]
+    business_impact: string
+    recovery_time_estimate: string
+    cascading_risk?: string
+    mitigation?: string
+  }>
+  root_causes?: Array<{
+    issue: string
+    root_cause: string
+    affected_files: string[]
+    recommended_fix: string
+  }>
+  health_scores: {
+    security_score: number
+    performance_score: number
+    complexity_score: number
+    maintainability_score: number
+    testing_score: number
+    architecture_score: number
+    overall_engineering_health: number
+  }
+  recommendations: BugIntelligenceRecommendation[]
+}
+
+export interface RepositoryScanData {
+  repository_structure: Record<string, unknown>
+  module_analysis: {
+    total_modules: number
+    modules_with_tests: number
+    modules_without_tests: number
+    average_test_coverage: number
+    most_complex_modules: string[]
+    most_stable_modules: string[]
+  }
+  api_endpoints?: Array<{
+    path: string
+    method: string
+    file: string
+    dependencies: string[]
+  }>
+  database_access?: {
+    files_with_db_operations: string[]
+    tables_entities: string[]
+    missing_indexes: string[]
+  }
+  environment_variables?: {
+    detected: string[]
+    hardcoded_secrets: string[]
+  }
+  shared_utilities?: Record<string, string[]>
+}
+
+export interface FailurePropagationData {
+  failure_chains: Array<{
+    failure_point: string
+    failure_type?: string
+    direct_impact: string[]
+    secondary_impact: string[]
+    business_impact: string
+    recovery_time_estimate: string
+    cascading_risk?: string
+    mitigation?: string
+  }>
+  critical_paths: Array<{
+    path: string
+    sequence: string[]
+    single_points_of_failure: string[]
+    overall_reliability: string
+  }>
+  recommendations: BugIntelligenceRecommendation[]
+}
+
+export interface CrossFileBugsData {
+  findings: Array<{
+    issue_id?: string
+    issue_type: string
+    severity: string
+    problem: string
+    files_involved: string[]
+    affected_functions?: string[]
+    recommended_fix?: string
+    estimated_fix_effort?: string
+    security_risk?: string
+    code_duplication_score?: number
+  }>
+  summary: Record<string, unknown>
+}
+
+export interface TrendAnalysisData {
+  trend_summary: {
+    overall_improvement: string
+    risk_score_change: number
+    health_score_change: number
+    issue_reduction: number
+    time_period: string
+  }
+  health_trends: Array<{
+    metric: string
+    current: number
+    previous: number
+    change: string
+    trend: string
+  }>
+  risk_distribution: {
+    critical_issues: { current: number; previous: number; change: string }
+    high_issues: { current: number; previous: number; change: string }
+    medium_issues: { current: number; previous: number; change: string }
+    low_issues: { current: number; previous: number; change: string }
+  }
+  improvement_areas: string[]
+  regression_areas: string[]
+  predictions: {
+    next_scan_risk_score: number
+    expected_health_score: number
+    time_to_critical: string
+    recommendations: string[]
+  }
+}
+
+export interface TeamMemberRisk {
+  team_name: string
+  files: string[]
+  risk_score: number
+  health_score: number
+  critical_issues: number
+  high_issues: number
+  medium_issues: number
+  top_issues: string[]
+  recommendations: string[]
+}
+
+export interface TeamAggregationData {
+  teams: TeamMemberRisk[]
+  summary: {
+    total_teams: number
+    average_risk_score: number
+    average_health_score: number
+    total_critical_issues: number
+    total_high_issues: number
+    team_with_highest_risk: string
+    team_with_lowest_risk: string
+  }
+}
+
+export interface FixSuggestion {
+  issue_id: string
+  file: string
+  issue_type: string
+  current_code: string
+  suggested_fix: string
+  fix_type: string
+  confidence: number
+  estimated_effort: string
+  risk_reduction: string
+}
+
+export interface AutoRemediationData {
+  fixes: FixSuggestion[]
+  summary: {
+    total_fixes: number
+    critical_fixes: number
+    high_fixes: number
+    medium_fixes: number
+    total_effort: string
+    estimated_risk_reduction: string
+    auto_fixable: boolean
+  }
+}
+
 // Bug Intelligence Engine Endpoints
-export const getBugIntelligence = async (files: any[]) => {
+export const getBugIntelligence = async (files: Array<{ name: string; content: string }>): Promise<BugIntelligenceData> => {
   const { data } = await api.post('/repo/bug-intelligence', { files })
   return data
 }
 
-export const scanRepository = async (files: any[]) => {
+export const scanRepository = async (files: Array<{ name: string; content: string }>): Promise<RepositoryScanData> => {
   const { data } = await api.post('/repo/scan', { files })
   return data
 }
 
-export const analyzeFailurePropagation = async (files: any[], traversalData: any) => {
+export const analyzeFailurePropagation = async (files: Array<{ name: string; content: string }>, traversalData: Record<string, unknown>): Promise<FailurePropagationData> => {
   const { data } = await api.post('/repo/failure-propagation', { files, traversal_data: traversalData })
   return data
 }
 
-export const analyzeCrossFileBugs = async (files: any[], traversalData: any) => {
+export const analyzeCrossFileBugs = async (files: Array<{ name: string; content: string }>, traversalData: Record<string, unknown>): Promise<CrossFileBugsData> => {
   const { data } = await api.post('/repo/cross-file-bugs', { files, traversal_data: traversalData })
   return data
 }
 
-export const analyzeTrends = async (scanHistory: any[]) => {
+export const analyzeTrends = async (scanHistory: Array<Record<string, unknown>>): Promise<TrendAnalysisData> => {
   const { data } = await api.post('/repo/trend-analysis', { scan_history: scanHistory })
   return data
 }
 
-export const aggregateByTeam = async (files: any[], teamMapping: any) => {
+export const aggregateByTeam = async (files: Array<{ name: string; content: string }>, teamMapping: Record<string, string>): Promise<TeamAggregationData> => {
   const { data } = await api.post('/repo/team-aggregation', { files, team_mapping: teamMapping })
   return data
 }
 
-export const getAutoRemediation = async (files: any[], issues: any[]) => {
+export const getAutoRemediation = async (files: Array<{ name: string; content: string }>, issues: Array<Record<string, unknown>>): Promise<AutoRemediationData> => {
   const { data } = await api.post('/repo/auto-remediation', { files, issues })
   return data
 }
@@ -256,7 +484,7 @@ export interface SemanticSearchResponse {
   results: SemanticSearchResult[]
 }
 
-export const runSecurityScan = async (files: any[], policies: SecurityPolicy[] = [], asyncRun = true): Promise<SecurityScanResponse | JobStatusResponse> => {
+export const runSecurityScan = async (files: Array<{ name: string; content: string }>, policies: SecurityPolicy[] = [], asyncRun = true): Promise<SecurityScanResponse | JobStatusResponse> => {
   const { data } = await api.post('/platform/security/scan', {
     repository_key: 'frontend-session',
     files,
@@ -266,7 +494,7 @@ export const runSecurityScan = async (files: any[], policies: SecurityPolicy[] =
   return data
 }
 
-export const getSecurityOverview = async (files: any[], policies: SecurityPolicy[] = []): Promise<SecurityScanResponse> => {
+export const getSecurityOverview = async (files: Array<{ name: string; content: string }>, policies: SecurityPolicy[] = []): Promise<SecurityScanResponse> => {
   const { data } = await api.post('/platform/security/overview', {
     repository_key: 'frontend-session',
     files,
@@ -275,7 +503,7 @@ export const getSecurityOverview = async (files: any[], policies: SecurityPolicy
   return data
 }
 
-export const buildKnowledgeGraph = async (files: any[], repositoryUrl = ''): Promise<KnowledgeGraphResponse> => {
+export const buildKnowledgeGraph = async (files: Array<{ name: string; content: string }>, repositoryUrl = ''): Promise<KnowledgeGraphResponse> => {
   const { data } = await api.post('/platform/knowledge-graph/build', {
     repository_key: 'frontend-session',
     repository_url: repositoryUrl || undefined,
@@ -291,7 +519,7 @@ export const getKnowledgeGraph = async (): Promise<KnowledgeGraphResponse> => {
   return data
 }
 
-export const searchRepository = async (query: string, files: any[], topK = 8): Promise<SemanticSearchResponse> => {
+export const searchRepository = async (query: string, files: Array<{ name: string; content: string }>, topK = 8): Promise<SemanticSearchResponse> => {
   const { data } = await api.post('/platform/repo-search', {
     repository_key: 'frontend-session',
     query,
@@ -301,7 +529,7 @@ export const searchRepository = async (query: string, files: any[], topK = 8): P
   return data
 }
 
-export const evaluatePolicies = async (files: any[], policies: SecurityPolicy[]): Promise<PolicyEvaluationResult[]> => {
+export const evaluatePolicies = async (files: Array<{ name: string; content: string }>, policies: SecurityPolicy[]): Promise<PolicyEvaluationResult[]> => {
   const { data } = await api.post('/platform/security/policies/evaluate', {
     repository_key: 'frontend-session',
     files,
@@ -310,7 +538,7 @@ export const evaluatePolicies = async (files: any[], policies: SecurityPolicy[])
   return data
 }
 
-export const submitAsyncAnalysis = async (files: any[]): Promise<JobStatusResponse> => {
+export const submitAsyncAnalysis = async (files: Array<{ name: string; content: string }>): Promise<JobStatusResponse> => {
   const { data } = await api.post('/platform/analysis/submit', {
     repository_key: 'frontend-session',
     files,
@@ -348,7 +576,7 @@ export const listWorkflows = async (filters: {
   return data.workflows
 }
 
-export const startWorkflow = async (workflowType: WorkflowType, files: any[], context: Record<string, unknown> = {}, asyncRun = true): Promise<WorkflowResponse> => {
+export const startWorkflow = async (workflowType: WorkflowType, files: Array<{ name: string; content: string }>, context: Record<string, unknown> = {}, asyncRun = true): Promise<WorkflowResponse> => {
   const { data } = await api.post('/platform/workflows/start', {
     workflow_type: workflowType,
     repository_key: 'frontend-session',

@@ -1,5 +1,6 @@
 import json
-import re
+from services.groq_config import DEFAULT_GROQ_MODEL, extract_json_payload
+
 
 def get_mock_technical_debt() -> dict:
     return {
@@ -18,10 +19,11 @@ def get_mock_technical_debt() -> dict:
         ]
     }
 
+
 def analyze_technical_debt(files: list, intelligence: dict, use_mock: bool, client=None) -> dict:
     if use_mock or not client:
         return get_mock_technical_debt()
-    
+
     prompt = f"""You are an AI Tech Lead.
 Analyze the following codebase intelligence and determine the technical debt scores.
 
@@ -38,15 +40,16 @@ Return ONLY a valid JSON object:
   "top_issues": ["Issue 1", "Issue 2", "Issue 3", "Issue 4", "Issue 5"]
 }}
 """
-    response = client.chat.completions.create(
-            model=DEFAULT_GROQ_MODEL,
-        messages=[{"role": "user", "content": prompt}],
-        temperature=0.2
-    )
-    raw = response.choices[0].message.content.strip()
-    raw = re.sub(r"^.*?```(?:json)?\s*", "", raw, flags=re.DOTALL)
-    raw = re.sub(r"\s*```.*?$", "", raw, flags=re.DOTALL)
     try:
-        return json.loads(raw)
-    except:
+        response = client.chat.completions.create(
+            model=DEFAULT_GROQ_MODEL,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.2
+        )
+        content = response.choices[0].message.content or "{}"
+        result = extract_json_payload(content)
+        if not result:
+            return get_mock_technical_debt()
+        return result
+    except Exception:
         return get_mock_technical_debt()

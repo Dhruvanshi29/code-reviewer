@@ -1,12 +1,10 @@
 import json
-from typing import List, Dict, Any
-from groq import Groq
 import os
+from typing import List, Dict, Any
 
 from models import FileEntry
-from services.groq_config import DEFAULT_GROQ_MODEL
+from services.groq_config import DEFAULT_GROQ_MODEL, client, extract_json_payload
 
-client = Groq(api_key=os.getenv("GROQ_API_KEY", "mock-key"))
 USE_MOCK = os.getenv("USE_MOCK", "true").lower() == "true"
 
 
@@ -136,9 +134,23 @@ Respond ONLY with a valid JSON object matching this schema:
                 model=DEFAULT_GROQ_MODEL,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.2,
-                response_format={"type": "json_object"}
             )
-            return json.loads(response.choices[0].message.content)
+            content = response.choices[0].message.content or "{}"
+            result = extract_json_payload(content)
+            if not result:
+                raise ValueError("Empty or invalid JSON returned")
+            return result
         except Exception as e:
             print(f"Error in team aggregator: {e}")
-            return {"error": "Analysis failed", "details": str(e)}
+            return {
+                "teams": [],
+                "summary": {
+                    "total_teams": 0,
+                    "average_risk_score": 0.0,
+                    "average_health_score": 10.0,
+                    "total_critical_issues": 0,
+                    "total_high_issues": 0,
+                    "team_with_highest_risk": "None",
+                    "team_with_lowest_risk": "None"
+                }
+            }

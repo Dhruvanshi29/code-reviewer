@@ -12,7 +12,6 @@ from models import FileEntry
 from platform_schemas import (
     CommonFinding,
     PolicyEvaluationResult,
-    PolicyRule,
     PolicyViolation,
     SBOMExportResponse,
     SecurityOverview,

@@ -1,13 +1,10 @@
-import json
+import os
 import uuid
 from typing import List, Dict, Any
-from groq import Groq
-import os
 
 from models import FileEntry
-from services.groq_config import DEFAULT_GROQ_MODEL
+from services.groq_config import DEFAULT_GROQ_MODEL, client, extract_json_payload
 
-client = Groq(api_key=os.getenv("GROQ_API_KEY", "mock-key"))
 USE_MOCK = os.getenv("USE_MOCK", "true").lower() == "true"
 
 class RepositoryMemoryEngine:
@@ -27,9 +24,15 @@ class RepositoryMemoryEngine:
                 "risk_changes": ["High coupling detected in new invoice logic"]
             }
 
+        files_context = "\n\n".join([f"File: {f.name}\n{f.content[:500]}" for f in files[:15]])
+
         prompt = f"""
 You are an AI Repository Memory System. Compare this repository's current state with general best practices 
 to simulate a scan history comparison. Identify improvements and degradations.
+
+Repository URL / Key: {repository_url}
+Files:
+{files_context}
 
 Respond ONLY with a valid JSON object matching this schema:
 {{
@@ -47,9 +50,11 @@ Respond ONLY with a valid JSON object matching this schema:
                 model=DEFAULT_GROQ_MODEL,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.2,
-                response_format={"type": "json_object"}
             )
-            data = json.loads(response.choices[0].message.content)
+            content = response.choices[0].message.content or "{}"
+            data = extract_json_payload(content)
+            if not data:
+                raise ValueError("Empty or invalid JSON returned")
             data["current_scan_id"] = str(uuid.uuid4())
             data["previous_scan_id"] = str(uuid.uuid4())
             return data

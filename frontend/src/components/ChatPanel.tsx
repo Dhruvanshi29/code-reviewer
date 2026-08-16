@@ -10,7 +10,7 @@ interface ChatMessage {
 
 interface ChatPanelProps {
   isGlobalMode?: boolean;
-  intelligence?: any;
+  intelligence?: Record<string, unknown> | null;
 }
 
 export default function ChatPanel({ isGlobalMode = false, intelligence = null }: ChatPanelProps) {

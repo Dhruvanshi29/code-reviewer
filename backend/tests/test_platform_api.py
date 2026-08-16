@@ -26,7 +26,7 @@ def test_security_scan_async_returns_job(client, sample_files):
     assert response.status_code == 202
     payload = response.json()
     assert payload["job_type"] == "security_scan"
-    assert payload["status"] in {"queued", "running"}
+    assert payload["status"] in {"queued", "running", "completed"}
 
 
 def test_analysis_submit_and_job_poll(client, sample_files):

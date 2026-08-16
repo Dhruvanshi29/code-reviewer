@@ -7,7 +7,7 @@ import JSZip from 'jszip'
 import {
   Code2, Play, RefreshCw, ArrowLeft, Columns,
   ChevronDown, AlertCircle, History,
-  Upload, LogIn, LogOut, MessageSquare, ListTodo, Settings, GitBranch, FolderOpen, FileArchive
+  Upload, LogIn, LogOut, MessageSquare, ListTodo, Settings, GitBranch, FolderOpen, FileArchive, LayoutGrid
 } from 'lucide-react'
 
 import { useReviewStore } from '../store/reviewStore'
@@ -180,6 +180,7 @@ export default function AppPage() {
   }
 
   const [showUploadMenu, setShowUploadMenu] = useState(false)
+  const [showSuiteMenu, setShowSuiteMenu] = useState(false)
 
   const handleZipUpload = async (file: File) => {
     try {
@@ -289,6 +290,67 @@ export default function AppPage() {
                   Upload ZIP
                   <input type="file" className="hidden" accept=".zip" onChange={e => { const f = e.target.files?.[0]; if (f) handleZipUpload(f); setShowUploadMenu(false); e.target.value = '' }} />
                 </label>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        {/* Platform Suite Dropdown */}
+        <div className="relative flex-shrink-0">
+          <button onClick={() => setShowSuiteMenu(!showSuiteMenu)} className="text-xs font-medium px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 text-indigo-300 hover:text-white bg-indigo-500/10 border border-indigo-500/20 hover:bg-indigo-500/20">
+            <LayoutGrid size={12} className="text-indigo-400" /> <span className="hidden sm:inline">Platform Suite</span> <ChevronDown size={10} />
+          </button>
+          <AnimatePresence>
+            {showSuiteMenu && (
+              <motion.div
+                initial={{ opacity: 0, y: -8, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -8, scale: 0.95 }}
+                className="absolute top-full left-0 mt-1 glass-strong rounded-2xl border border-white/15 overflow-hidden z-50 w-72 shadow-2xl p-2 bg-[#0d0a1f]/95 backdrop-blur-xl"
+              >
+                <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-indigo-400">Intelligence & Bug Engine</div>
+                <button onClick={() => { navigate('/bug-intelligence'); setShowSuiteMenu(false) }} className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-gray-200 hover:bg-indigo-500/15 hover:text-white flex items-center justify-between transition-colors">
+                  <span>Bug Intelligence Hub</span>
+                  <span className="text-[10px] text-indigo-400 font-mono">/bug-intel</span>
+                </button>
+                <button onClick={() => { navigate('/auto-remediation'); setShowSuiteMenu(false) }} className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-gray-200 hover:bg-indigo-500/15 hover:text-white flex items-center justify-between transition-colors">
+                  <span>Auto-Remediation Engine</span>
+                  <span className="text-[10px] text-emerald-400 font-mono">/remediation</span>
+                </button>
+                <button onClick={() => { navigate('/architecture'); setShowSuiteMenu(false) }} className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-gray-200 hover:bg-indigo-500/15 hover:text-white flex items-center justify-between transition-colors">
+                  <span>Architecture & Modules</span>
+                  <span className="text-[10px] text-purple-400 font-mono">/architecture</span>
+                </button>
+
+                <div className="my-1 border-t border-white/10" />
+                <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-400">Operations & Trends</div>
+                <button onClick={() => { navigate('/trend-analysis'); setShowSuiteMenu(false) }} className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-gray-200 hover:bg-amber-500/15 hover:text-white flex items-center justify-between transition-colors">
+                  <span>Trend Analysis</span>
+                  <span className="text-[10px] text-amber-400 font-mono">/trends</span>
+                </button>
+                <button onClick={() => { navigate('/team-aggregation'); setShowSuiteMenu(false) }} className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-gray-200 hover:bg-amber-500/15 hover:text-white flex items-center justify-between transition-colors">
+                  <span>Team Risk Aggregation</span>
+                  <span className="text-[10px] text-blue-400 font-mono">/teams</span>
+                </button>
+                <button onClick={() => { navigate('/executive-v2'); setShowSuiteMenu(false) }} className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-gray-200 hover:bg-amber-500/15 hover:text-white flex items-center justify-between transition-colors">
+                  <span>Executive Engineering Center</span>
+                  <span className="text-[10px] text-emerald-400 font-mono">/executive</span>
+                </button>
+
+                <div className="my-1 border-t border-white/10" />
+                <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-rose-400">Security & Knowledge</div>
+                <button onClick={() => { navigate('/security-center'); setShowSuiteMenu(false) }} className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-gray-200 hover:bg-rose-500/15 hover:text-white flex items-center justify-between transition-colors">
+                  <span>Security Command Center</span>
+                  <span className="text-[10px] text-rose-400 font-mono">/security</span>
+                </button>
+                <button onClick={() => { navigate('/knowledge-graph'); setShowSuiteMenu(false) }} className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-gray-200 hover:bg-rose-500/15 hover:text-white flex items-center justify-between transition-colors">
+                  <span>Knowledge Graph</span>
+                  <span className="text-[10px] text-cyan-400 font-mono">/graph</span>
+                </button>
+                <button onClick={() => { navigate('/repo-search'); setShowSuiteMenu(false) }} className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-gray-200 hover:bg-rose-500/15 hover:text-white flex items-center justify-between transition-colors">
+                  <span>Semantic Code Search</span>
+                  <span className="text-[10px] text-violet-400 font-mono">/search</span>
+                </button>
               </motion.div>
             )}
           </AnimatePresence>

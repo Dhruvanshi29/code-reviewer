@@ -135,7 +135,7 @@ class RepositoryTraversalResponse(BaseModel):
     relationships: Dict[str, List[str]]
 
 
-class CrossFileFinding(BaseModel):
+class CrossFileSmellFinding(BaseModel):
     issue_type: str
     severity: str
     problem: str
@@ -144,13 +144,13 @@ class CrossFileFinding(BaseModel):
 
 
 class CrossFileAnalysisResponse(BaseModel):
-    findings: List[CrossFileFinding]
+    findings: List[CrossFileSmellFinding]
 
 
 class ChangeImpactRequest(BaseModel):
-    target_file: str
+    target_file: Optional[str] = None
     files: List[FileEntry]
-    traversal_data: Dict[str, Any]
+    traversal_data: Dict[str, Any] = Field(default_factory=dict)
 
 
 class ChangeImpactResponse(BaseModel):
@@ -402,41 +402,41 @@ class RepositoryAnalysis(BaseModel):
 
 
 class CrossFileFinding(BaseModel):
-    issue_id: str
+    issue_id: str = ""
     issue_type: str
     severity: str
     problem: str
-    files_involved: List[str]
-    affected_functions: List[str]
-    recommended_fix: str
-    estimated_fix_effort: str
-    security_risk: str
-    code_duplication_score: float
+    files_involved: List[str] = Field(default_factory=list)
+    affected_functions: List[str] = Field(default_factory=list)
+    recommended_fix: str = ""
+    estimated_fix_effort: str = ""
+    security_risk: str = ""
+    code_duplication_score: float = 0.0
 
 
 class FailureChain(BaseModel):
     failure_point: str
-    failure_type: str
-    direct_impact: List[str]
-    secondary_impact: List[str]
-    business_impact: str
-    recovery_time_estimate: str
-    cascading_risk: str
-    mitigation: str
+    failure_type: str = ""
+    direct_impact: List[str] = Field(default_factory=list)
+    secondary_impact: List[str] = Field(default_factory=list)
+    business_impact: str = ""
+    recovery_time_estimate: str = ""
+    cascading_risk: str = ""
+    mitigation: str = ""
 
 
 class CriticalPath(BaseModel):
     path: str
-    sequence: List[str]
-    single_points_of_failure: List[str]
-    overall_reliability: str
+    sequence: List[str] = Field(default_factory=list)
+    single_points_of_failure: List[str] = Field(default_factory=list)
+    overall_reliability: str = ""
 
 
 class RootCause(BaseModel):
     issue: str
     root_cause: str
-    affected_files: List[str]
-    recommended_fix: str
+    affected_files: List[str] = Field(default_factory=list)
+    recommended_fix: str = ""
 
 
 class HealthScore(BaseModel):
@@ -453,8 +453,9 @@ class Recommendation(BaseModel):
     priority: str
     title: str
     description: str
-    estimated_effort: str
-    business_impact: str
+    estimated_effort: str = ""
+    business_impact: str = ""
+    expected_improvement: str = ""
 
 
 class BugIntelligenceResponse(BaseModel):

@@ -3,9 +3,25 @@ import { LayoutDashboard, Milestone, Layers, ShieldCheck } from 'lucide-react'
 import { getMigrationPlan } from '../api/reviewApi'
 import { useReviewStore } from '../store/reviewStore'
 
+interface MigrationPhase {
+  phase_number: number
+  name: string
+  description: string
+  duration?: string
+}
+
+interface MigrationPlanData {
+  goal?: string
+  migration_phases: MigrationPhase[]
+  breaking_changes?: string[]
+  risk_level?: string
+  risk_assessment?: string
+  effort_estimation?: string
+}
+
 export default function MigrationPlanner() {
   const [loading, setLoading] = useState(true)
-  const [migration, setMigration] = useState<any>(null)
+  const [migration, setMigration] = useState<MigrationPlanData | null>(null)
 
   const { files } = useReviewStore()
 
@@ -48,7 +64,7 @@ export default function MigrationPlanner() {
             <Milestone className="w-5 h-5 md:w-6 md:h-6 text-indigo-400" /> Phased Execution
           </h2>
           <div className="space-y-3 md:space-y-4">
-            {migration?.migration_phases.map((phase: any, idx: number) => (
+            {migration?.migration_phases.map((phase, idx: number) => (
               <div key={idx} className="bg-neutral-900/50 border border-neutral-800 p-4 md:p-5 rounded-xl flex gap-3 md:gap-4 hover:border-indigo-500/50 transition-colors">
                 <div className="flex-shrink-0 w-10 h-10 md:w-12 md:h-12 bg-indigo-500/10 text-indigo-400 rounded-full flex items-center justify-center text-lg md:text-xl font-bold border border-indigo-500/20">
                   {phase.phase_number}
