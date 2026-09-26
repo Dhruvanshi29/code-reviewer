@@ -14,6 +14,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB_PATH.as_posix()}"
 os.environ["GROQ_API_KEY"] = "mock-key-replace-with-real"
+os.environ["USE_MOCK"] = "true"
 
 if TEST_DB_PATH.exists():
     TEST_DB_PATH.unlink()
@@ -36,6 +37,34 @@ def reset_db():
 def client():
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def authenticated_client():
+    """TestClient with a stamped-in admin `Principal`. Use when a route
+    requires `Depends(get_principal)` or `require_role(...)` and you don't want
+    to mint a real JWT. Because `require_role` internally depends on
+    `get_principal`, overriding just `get_principal` lets both work."""
+    from services.auth import Principal, get_principal  # noqa: WPS433
+
+    admin = Principal(
+        subject="test-admin",
+        email="test@example.com",
+        role="admin",
+        scheme="test",
+        anonymous=False,
+    )
+
+    def _override() -> Principal:
+        return admin
+
+    app.dependency_overrides[get_principal] = _override
+    try:
+        with TestClient(app) as test_client:
+            test_client.headers.update({"Authorization": "Bearer test-token"})
+            yield test_client
+    finally:
+        app.dependency_overrides.pop(get_principal, None)
 
 
 @pytest.fixture

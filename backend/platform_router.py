@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -25,6 +25,8 @@ from platform_schemas import (
     WorkflowStartRequest,
 )
 from services.analysis_runtime import build_analysis_diff
+from services.audit_log import record_audit
+from services.auth import Principal, get_principal
 from services.job_service import get_job_status, set_job_progress, stream_job, submit_job
 from services.knowledge_graph import build_repository_knowledge_graph
 from services.platform_persistence import (
@@ -44,7 +46,7 @@ from services.security_command_center import generate_sbom, run_security_scan
 from services.workflow_engine import approve_workflow, get_workflow_response, rerun_workflow, start_workflow, stream_workflow
 
 
-router = APIRouter(prefix="/platform", tags=["platform"])
+router = APIRouter(prefix="/platform", tags=["Platform"])
 
 
 def _run_scan_pipeline(request: SecurityScanRequest, session: Session) -> SecurityScanResponse:
@@ -282,9 +284,10 @@ def workflows_get(workflow_id: str):
     return response
 
 
-@router.get("/workflows", response_model=WorkflowListResponse)
+@router.get("/workflows", response_model=WorkflowListResponse, summary="List workflow runs (paginated)")
 def workflows_list(
-    limit: int = 20,
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
     workflow_type: str | None = None,
     status: str | None = None,
     search: str | None = None,
@@ -293,12 +296,13 @@ def workflows_list(
 ):
     records = list_workflows(
         session,
-        limit=limit,
+        limit=limit + offset,
         workflow_type=workflow_type,
         status=status,
         search=search,
         repository_key=repository_key,
     )
+    records = records[offset : offset + limit]
     workflows = [get_workflow_response(record.id) for record in records]
     return WorkflowListResponse(workflows=[workflow for workflow in workflows if workflow is not None])
 
@@ -308,12 +312,24 @@ def workflows_stream(workflow_id: str):
     return stream_workflow(workflow_id)
 
 
-@router.post("/workflows/{workflow_id}/approve", response_model=WorkflowResponse)
-def workflows_approve(workflow_id: str, request: WorkflowApprovalRequest):
+@router.post("/workflows/{workflow_id}/approve", response_model=WorkflowResponse, summary="Approve or reject a workflow")
+def workflows_approve(
+    workflow_id: str,
+    request: WorkflowApprovalRequest,
+    principal: Principal = Depends(get_principal),
+):
     approve_workflow(workflow_id, request.approved, request.approver, request.comment)
     response = get_workflow_response(workflow_id)
     if response is None:
         raise HTTPException(status_code=404, detail="Workflow not found")
+    record_audit(
+        action="workflow.approve" if request.approved else "workflow.reject",
+        actor_subject=principal.subject,
+        actor_scheme=principal.scheme,
+        resource_type="workflow",
+        resource_id=workflow_id,
+        detail={"approver": request.approver, "comment": request.comment},
+    )
     return response
 
 

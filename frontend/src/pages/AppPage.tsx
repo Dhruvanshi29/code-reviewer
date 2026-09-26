@@ -21,7 +21,12 @@ import AuthModal from '../components/AuthModal'
 import GitHubImportModal from '../components/GitHubImportModal'
 import FileExplorer from '../components/FileExplorer'
 import ChatPanel from '../components/ChatPanel'
-import { API_BASE_URL } from '../api/reviewApi'
+import { reviewCode } from '../api/reviewApi'
+import { parseReviewResponse, ReviewValidationError } from '../lib/schemas'
+import { useToast } from '../lib/toastContext'
+import { configureMonaco } from '../lib/monacoSetup'
+
+configureMonaco()
 
 const LANGUAGES = [
   { value: 'python', label: 'Python', monacoLang: 'python', ext: ['.py'] },
@@ -30,6 +35,26 @@ const LANGUAGES = [
   { value: 'java', label: 'Java', monacoLang: 'java', ext: ['.java'] },
 ]
 
+const MAX_UPLOAD_FILES = 200
+const MAX_UPLOAD_BYTES = 2_000_000
+const SOURCE_EXTENSIONS = ['.py', '.js', '.ts', '.tsx', '.jsx', '.mjs', '.java', '.go', '.rs', '.cpp', '.c', '.h', '.hpp', '.cs', '.rb', '.php', '.swift', '.kt', '.md', '.txt', '.json', '.yaml', '.yml', '.toml', '.sh', '.css', '.html']
+const SENSITIVE_PATH = /(^|\/)(?:\.env(?:\.|$)|id_rsa(?:\.pub)?$|credentials(?:\.json)?$|secrets?\.(?:json|ya?ml)$|[^/]+\.(?:pem|key|p12|pfx)$)/i
+
+type UploadEntry = { name: string; content: string }
+
+function normalizeUploadPath(path: string): string | null {
+  const normalized = path.replace(/\\/g, '/').replace(/^\/+/, '')
+  if (!normalized || normalized.split('/').includes('..')) return null
+  if (/(^|\/)(?:node_modules|\.git|dist|build|coverage)(\/|$)/i.test(normalized)) return null
+  if (SENSITIVE_PATH.test(normalized)) return null
+  if (!SOURCE_EXTENSIONS.some((ext) => normalized.toLowerCase().endsWith(ext))) return null
+  return normalized
+}
+
+function byteLength(value: string): number {
+  return new TextEncoder().encode(value).byteLength
+}
+
 function getLangFromExt(filename: string) {
   const lower = filename.toLowerCase()
   return LANGUAGES.find(l => l.ext.some(e => lower.endsWith(e))) || LANGUAGES[0]
@@ -37,6 +62,7 @@ function getLangFromExt(filename: string) {
 
 export default function AppPage() {
   const navigate = useNavigate()
+  const { toast } = useToast()
   const {
     code, language, review, isLoading, fixedCode, showComparison, error,
     showHistory, user, files, customInstructions,
@@ -59,18 +85,58 @@ export default function AppPage() {
 
   // Supabase Auth Listener
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user || null)
-    })
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => setUser(session?.user || null))
+      .catch((err) => console.warn('supabase.getSession failed', err))
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user || null)
     })
     return () => subscription.unsubscribe()
   }, [setUser])
 
+  // In-flight review controller so effect cleanup / re-clicks abort stale requests
+  const reviewControllerRef = useRef<AbortController | null>(null)
+  useEffect(() => {
+    return () => reviewControllerRef.current?.abort()
+  }, [])
+
   const handleEditorMount: OnMount = (editor, monacoInstance) => {
     editorRef.current = editor
     monacoRef.current = monacoInstance
+  }
+
+  const acceptUploads = (incoming: UploadEntry[]) => {
+    const merged = new Map(files.map((file) => [file.name, file]))
+    let totalBytes = files.reduce((total, file) => total + byteLength(file.content), 0)
+    let skipped = 0
+
+    for (const file of incoming) {
+      const previous = merged.get(file.name)
+      const nextTotal = totalBytes - (previous ? byteLength(previous.content) : 0) + byteLength(file.content)
+      if ((!previous && merged.size >= MAX_UPLOAD_FILES) || nextTotal > MAX_UPLOAD_BYTES) {
+        skipped += 1
+        continue
+      }
+      merged.set(file.name, file)
+      totalBytes = nextTotal
+    }
+
+    const accepted = incoming.filter((file) => merged.get(file.name) === file)
+    if (accepted.length === 0) {
+      setError('No supported source files were imported. Secret, generated, binary, or oversized files are skipped.')
+      return
+    }
+
+    setFiles([...merged.values()])
+    setCode(accepted[0].content)
+    setLanguage(getLangFromExt(accepted[0].name).value)
+    reset()
+    if (skipped > 0) {
+      toast({ variant: 'warning', title: 'Some files were skipped', message: `${skipped} files exceeded the safe upload limits.` })
+    }
   }
 
   // Highlight line
@@ -108,21 +174,23 @@ export default function AppPage() {
     }
     setActiveTab('analysis')
 
+    // Abort any in-flight review before starting a new one
+    reviewControllerRef.current?.abort()
+    const controller = new AbortController()
+    reviewControllerRef.current = controller
+
     try {
-      const response = await fetch(`${API_BASE_URL}/review`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      const raw = await reviewCode(
+        {
           code,
           language,
           files,
-          custom_instructions: customInstructions
-        })
-      })
+          custom_instructions: customInstructions,
+        },
+        controller.signal,
+      )
+      const result = parseReviewResponse(raw)
 
-      if (!response.ok) throw new Error('Review failed. Is the backend running?')
-      const result = await response.json()
-      
       setReview(result)
       addToHistory({
         id: crypto.randomUUID(),
@@ -133,12 +201,26 @@ export default function AppPage() {
         code,
         review: result,
       })
+      toast({
+        variant: 'success',
+        title: 'Review complete',
+        message: `Overall score: ${result.overall_score}/10 · ${result.issues.length} issues found`,
+      })
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'An unknown error occurred')
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      if (err instanceof ReviewValidationError) {
+        setError('Backend returned an unexpected response shape. Please retry.')
+        toast({ variant: 'error', title: 'Invalid response', message: 'The backend returned a malformed review.' })
+      } else {
+        const msg = err instanceof Error ? err.message : 'An unknown error occurred'
+        setError(msg)
+        toast({ variant: 'error', title: 'Review failed', message: msg })
+      }
     } finally {
+      if (reviewControllerRef.current === controller) reviewControllerRef.current = null
       setLoading(false)
     }
-  }, [code, language, files, customInstructions, isLoading, decorations, setLoading, setError, setReview, reset, addToHistory])
+  }, [code, language, files, customInstructions, isLoading, decorations, setLoading, setError, setReview, reset, addToHistory, toast])
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -164,17 +246,16 @@ export default function AppPage() {
       for (let i = 0; i < e.dataTransfer.items.length; i++) {
         if (e.dataTransfer.items[i].kind === 'file') {
           const file = e.dataTransfer.items[i].getAsFile()
-          if (file) {
+          if (file && file.size <= MAX_UPLOAD_BYTES) {
+            const name = normalizeUploadPath(file.webkitRelativePath || file.name)
+            if (!name) continue
             const content = await file.text()
-            uploadedFiles.push({ name: file.name, content })
+            uploadedFiles.push({ name, content })
           }
         }
       }
       if (uploadedFiles.length > 0) {
-        setFiles([...files, ...uploadedFiles])
-        setCode(uploadedFiles[0].content)
-        setLanguage(getLangFromExt(uploadedFiles[0].name).value)
-        reset()
+        acceptUploads(uploadedFiles)
       }
     }
   }
@@ -186,18 +267,15 @@ export default function AppPage() {
     try {
       const zip = await JSZip.loadAsync(file)
       const uploadedFiles: typeof files = []
-      const textExts = ['.py', '.js', '.ts', '.tsx', '.jsx', '.java', '.go', '.rs', '.cpp', '.c', '.cs', '.rb', '.php', '.swift', '.kt', '.md', '.txt', '.json', '.yaml', '.yml', '.toml', '.env', '.sh', '.css', '.html']
       for (const [name, zipEntry] of Object.entries(zip.files)) {
-        if (!zipEntry.dir && textExts.some(ext => name.toLowerCase().endsWith(ext))) {
+        const safeName = normalizeUploadPath(name)
+        if (!zipEntry.dir && safeName) {
           const content = await zipEntry.async('string')
-          uploadedFiles.push({ name: name.split('/').pop() || name, content })
+          if (byteLength(content) <= MAX_UPLOAD_BYTES) uploadedFiles.push({ name: safeName, content })
         }
       }
       if (uploadedFiles.length > 0) {
-        setFiles([...files, ...uploadedFiles])
-        setCode(uploadedFiles[0].content)
-        setLanguage(getLangFromExt(uploadedFiles[0].name).value)
-        reset()
+        acceptUploads(uploadedFiles)
       }
     } catch {
       setError('Failed to read zip file.')
@@ -211,15 +289,15 @@ export default function AppPage() {
     for (let i = 0; i < fileList.length; i++) {
       const file = fileList[i]
       try {
+        if (file.size > MAX_UPLOAD_BYTES) continue
+        const name = normalizeUploadPath(file.webkitRelativePath || file.name)
+        if (!name) continue
         const content = await file.text()
-        uploadedFiles.push({ name: file.name, content })
+        uploadedFiles.push({ name, content })
       } catch { /* skip binary files */ }
     }
     if (uploadedFiles.length > 0) {
-      setFiles([...files, ...uploadedFiles])
-      setCode(uploadedFiles[0].content)
-      setLanguage(getLangFromExt(uploadedFiles[0].name).value)
-      reset()
+      acceptUploads(uploadedFiles)
     }
     e.target.value = ''
     setShowUploadMenu(false)

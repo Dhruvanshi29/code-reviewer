@@ -1,16 +1,80 @@
 import axios from 'axios'
-import type { ReviewResult, CodeIssue } from '../store/reviewStore'
+import type { CodeIssue } from '../store/reviewStore'
+import { supabase } from '../lib/supabase'
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
 const api = axios.create({
   baseURL: API_BASE_URL,
   headers: { 'Content-Type': 'application/json' },
-  timeout: 30000,
+  timeout: 60000,
+  withCredentials: true,
 })
 
-export const reviewCode = async (code: string, language: string): Promise<ReviewResult> => {
-  const { data } = await api.post('/review', { code, language })
+function readCookie(name: string): string | undefined {
+  if (typeof document === 'undefined') return undefined
+  const prefix = `${encodeURIComponent(name)}=`
+  return document.cookie
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(prefix))
+    ?.slice(prefix.length)
+}
+
+export async function getApiRequestHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Request-ID': globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+  }
+  try {
+    const { data } = await supabase.auth.getSession()
+    const token = data.session?.access_token
+    if (token) headers.Authorization = `Bearer ${token}`
+  } catch {
+    // Supabase optional; ignore if not configured.
+  }
+  const csrfToken = readCookie('csrf_token')
+  if (csrfToken) headers['X-CSRF-Token'] = decodeURIComponent(csrfToken)
+  return headers
+}
+
+// Attach identity, CSRF, and correlation headers consistently.
+api.interceptors.request.use(async (config) => {
+  const headers = await getApiRequestHeaders()
+  config.headers = config.headers ?? {}
+  for (const [name, value] of Object.entries(headers)) {
+    if (!config.headers[name]) config.headers[name] = value
+  }
+  return config
+})
+
+// Simple retry with exponential backoff for transient network / 5xx errors.
+api.interceptors.response.use(undefined, async (error) => {
+  const config = error.config ?? {}
+  const status = error.response?.status
+  const isRetryable =
+    !error.response ||
+    status === 429 ||
+    (typeof status === 'number' && status >= 500 && status < 600)
+  config.__retryCount = config.__retryCount ?? 0
+  if (isRetryable && config.__retryCount < 2 && (config.method ?? 'get').toLowerCase() !== 'post') {
+    config.__retryCount += 1
+    const delay = 500 * Math.pow(2, config.__retryCount - 1)
+    await new Promise((resolve) => setTimeout(resolve, delay))
+    return api.request(config)
+  }
+  return Promise.reject(error)
+})
+
+export interface ReviewCodeInput {
+  code: string
+  language: string
+  files?: Array<{ name: string; content: string }>
+  custom_instructions?: string
+}
+
+export const reviewCode = async (payload: ReviewCodeInput, signal?: AbortSignal): Promise<unknown> => {
+  const { data } = await api.post('/review', payload, { signal })
   return data
 }
 
@@ -57,6 +121,11 @@ export const getMigrationPlan = async (migration_goal: string, files: Array<{ na
 
 export const getEngineeringCost = async (files: Array<{ name: string; content: string }>) => {
   const { data } = await api.post('/repo/v2/engineering-cost', { files })
+  return data
+}
+
+export const getRepositoryHealth = async (files: Array<{ name: string; content: string }>) => {
+  const { data } = await api.post('/repo/health', { files, traversal_data: {} })
   return data
 }
 
@@ -611,5 +680,38 @@ export const resumeWorkflow = async (workflowId: string, comment = '', asyncRun 
     comment,
     async_run: asyncRun,
   })
+  return data
+}
+
+// ── Admin API ────────────────────────────────────────────────────────────
+
+export const adminListAuditLogs = async (params: {
+  limit?: number
+  offset?: number
+  action?: string
+  actor_subject?: string
+  outcome?: string
+} = {}) => {
+  const { data } = await api.get('/admin/audit', { params })
+  return data
+}
+
+export const adminGetCostSummary = async (days = 30) => {
+  const { data } = await api.get('/admin/cost', { params: { days } })
+  return data
+}
+
+export const adminGetCacheStats = async () => {
+  const { data } = await api.get('/admin/cache')
+  return data
+}
+
+export const adminGetReplay = async (requestId: string) => {
+  const { data } = await api.get(`/admin/replay/${encodeURIComponent(requestId)}`)
+  return data
+}
+
+export const getDeepHealth = async () => {
+  const { data } = await api.get('/health/deep')
   return data
 }

@@ -8,15 +8,33 @@ from models import FileEntry
 
 
 SECRET_PATTERNS = {
-    "aws_access_key": re.compile(r"AKIA[0-9A-Z]{16}"),
-    "github_token": re.compile(r"gh[pousr]_[A-Za-z0-9]{36,}"),
-    "slack_token": re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}"),
-    "generic_secret": re.compile(r"(?i)(api[_-]?key|secret|token|password)\s*[:=]\s*['\"][^'\"]{6,}['\"]"),
+    "aws_access_key": re.compile(r"\b(?:AKIA|ASIA|AIDA|AROA|AIPA|ANPA|ANVA|ABIA|ACCA)[0-9A-Z]{16}\b"),
+    "aws_secret_key": re.compile(r"(?i)aws(?:.{0,20})?(?:secret|private)[_-]?(?:access)?[_-]?key\s*[:=]\s*['\"]?([A-Za-z0-9/+=]{40})['\"]?"),
+    "gcp_key": re.compile(r"\"private_key_id\"\s*:\s*\"[a-f0-9]{40}\""),
+    "github_token": re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b"),
+    "gitlab_token": re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}\b"),
+    "slack_token": re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"),
+    "slack_webhook": re.compile(r"https://hooks\.slack\.com/services/T[A-Z0-9]+/B[A-Z0-9]+/[A-Za-z0-9]+"),
+    "stripe_key": re.compile(r"\b(?:sk|pk|rk)_(?:test|live)_[A-Za-z0-9]{16,}\b"),
+    "openai_key": re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b"),
+    "anthropic_key": re.compile(r"\bsk-ant-[A-Za-z0-9_-]{20,}\b"),
+    "nvidia_key": re.compile(r"\bnvapi-[A-Za-z0-9_-]{40,}\b"),
+    "google_api_key": re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),
+    "jwt_token": re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"),
+    "private_key_block": re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY(?: BLOCK)?-----[\s\S]+?-----END (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY(?: BLOCK)?-----"),
+    "connection_string": re.compile(r"(?i)(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis|amqp|mssql)://[^\s'\"<>]{3,}:[^\s'\"<>@]+@[^\s'\"<>/]+"),
+    "generic_secret": re.compile(
+        r"(?i)\b(?:api[_-]?key|secret|token|password|passwd|passphrase|access[_-]?key|client[_-]?secret|refresh[_-]?token)\b"
+        r"\s*[:=]\s*(?:['\"][^'\"\r\n]{4,}['\"]|[^\s,;#]{4,})"
+    ),
 }
 
 PII_PATTERNS = {
     "email": re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE),
     "phone": re.compile(r"\b(?:\+?\d{1,2}[ -]?)?(?:\(?\d{3}\)?[ -]?)\d{3}[ -]?\d{4}\b"),
+    "ssn": re.compile(r"\b\d{3}-\d{2}-\d{4}\b"),
+    "credit_card": re.compile(r"\b(?:4\d{3}|5[1-5]\d{2}|3[47]\d{2}|6(?:011|5\d{2}))[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b"),
+    "ipv4_private_omit": re.compile(r"^$"),  # placeholder; keep IP addresses (not sensitive by default)
 }
 
 PROMPT_INJECTION_PATTERNS = [
@@ -58,12 +76,23 @@ def sanitize_files_for_llm(files: Iterable[FileEntry]) -> tuple[list[FileEntry],
     sanitized: list[FileEntry] = []
     secret_hits = 0
     pii_hits = 0
+    injection_hits = 0
     for file in files:
         result = redact_sensitive_content(file.content)
         secret_hits += result.redacted_secrets
         pii_hits += result.redacted_pii
-        sanitized.append(FileEntry(name=file.name, content=result.content))
-    return sanitized, {"redacted_secrets": secret_hits, "redacted_pii": pii_hits}
+        content = result.content
+        if detect_prompt_injection(content):
+            injection_hits += 1
+            # Neutralize injection markers so downstream LLM cannot execute them.
+            for pattern in PROMPT_INJECTION_PATTERNS:
+                content = pattern.sub("[REDACTED_INJECTION]", content)
+        sanitized.append(FileEntry(name=file.name, content=content))
+    return sanitized, {
+        "redacted_secrets": secret_hits,
+        "redacted_pii": pii_hits,
+        "redacted_prompt_injections": injection_hits,
+    }
 
 
 def detect_prompt_injection(content: str) -> bool:

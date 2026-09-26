@@ -1,6 +1,8 @@
 import json
+import logging
+from contextlib import asynccontextmanager
 from typing import List, Any, Optional
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Depends, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.exceptions import RequestValidationError
@@ -9,6 +11,7 @@ from dotenv import load_dotenv
 from app_config import get_settings
 from app_security import (
     InMemoryRateLimiter,
+    RequestIDMiddleware,
     SecurityHeadersMiddleware,
     http_exception_response,
     scrub_error_message,
@@ -71,7 +74,11 @@ from services.bug_prediction import BugPredictionEngine
 from services.risk_heatmap import RiskHeatmapEngine
 from services.onboarding_assistant import OnboardingAssistantEngine
 from services.groq_config import DEFAULT_GROQ_MODEL, client as default_llm_client, extract_json_payload
-from services.security_foundation import redact_sensitive_content, sanitize_files_for_llm
+from services.security_foundation import (
+    detect_prompt_injection,
+    redact_sensitive_content,
+    sanitize_files_for_llm,
+)
 from services.bug_intelligence_engine import BugIntelligenceEngine
 from services.repository_scanner import RepositoryScanner
 from services.failure_analysis import FailurePropagationAnalyzer
@@ -79,29 +86,132 @@ from services.cross_file_bug_engine import CrossFileBugEngine
 from services.team_aggregator import TeamAggregator
 from services.auto_remediation_engine import AutoRemediationEngine
 from services.trend_analyzer import TrendAnalyzer
+from services.language_detector import detect_language as detect_language_impl
+from services.auth import Principal, get_principal, require_role
+from services.audit_log import AuditLogRecord, cost_summary, query_audit, record_audit  # noqa: F401
+from services.observability import install_observability
+from services.health import deep_health
+from services.cache_service import cache_key, get as cache_get, put as cache_put, stats as cache_stats
+from services.circuit_breaker import CircuitOpenError, LLM_BREAKER
+from services.llm_metrics import LLMUsage, estimate_from_text, usage_from_openai_response
+from services.prometheus_metrics import record_cost as _record_llm_cost
+from services.request_replay import get_replay, record_replay
+from services.csrf import CSRFMiddleware
+from services.sentry_init import init_sentry
 
 load_dotenv()
 
 settings = get_settings()
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s [%(request_id)s] %(message)s",
+)
+
+
+class _RequestIdFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        if not hasattr(record, "request_id"):
+            record.request_id = "-"
+        return True
+
+
+_request_id_filter = _RequestIdFilter()
+logging.getLogger().addFilter(_request_id_filter)
+for _handler in logging.getLogger().handlers:
+    _handler.addFilter(_request_id_filter)
+logger = logging.getLogger("codespectra")
+
+# Per-request payload guardrails to prevent DoS and runaway LLM costs.
+MAX_CODE_BYTES = int(__import__("os").getenv("MAX_CODE_BYTES", "200000"))          # 200 KB
+MAX_FILES = int(__import__("os").getenv("MAX_FILES", "200"))
+MAX_TOTAL_FILE_BYTES = int(__import__("os").getenv("MAX_TOTAL_FILE_BYTES", "2000000"))  # 2 MB
+MAX_CUSTOM_INSTRUCTIONS_BYTES = int(__import__("os").getenv("MAX_CUSTOM_INSTRUCTIONS_BYTES", "8000"))
+
+
+def _enforce_payload_limits(
+    code: Optional[str] = None,
+    files: Optional[List[Any]] = None,
+    custom_instructions: Optional[str] = None,
+) -> None:
+    if code is not None and len(code.encode("utf-8", errors="ignore")) > MAX_CODE_BYTES:
+        raise HTTPException(status_code=413, detail=f"Code exceeds max size ({MAX_CODE_BYTES} bytes).")
+    if custom_instructions and len(custom_instructions.encode("utf-8", errors="ignore")) > MAX_CUSTOM_INSTRUCTIONS_BYTES:
+        raise HTTPException(status_code=413, detail="Custom instructions exceed max size.")
+    if files:
+        if len(files) > MAX_FILES:
+            raise HTTPException(status_code=413, detail=f"Too many files (max {MAX_FILES}).")
+        total = 0
+        for f in files:
+            content = getattr(f, "content", "") or ""
+            total += len(content.encode("utf-8", errors="ignore"))
+            if total > MAX_TOTAL_FILE_BYTES:
+                raise HTTPException(status_code=413, detail="Total file payload exceeds max size.")
+
+
+def _prepare_repository_files(files: List[Any]) -> List[Any]:
+    """Apply one consistent safety boundary before repository content reaches an LLM."""
+    _enforce_payload_limits(files=files)
+    sanitized_files, _ = sanitize_files_for_llm(files)
+    return sanitized_files
+
+
+def _service_http_exception(error: Exception) -> HTTPException:
+    """Preserve deliberate HTTP status codes while hiding unexpected details."""
+    if isinstance(error, HTTPException):
+        return error
+    return HTTPException(status_code=500, detail=scrub_error_message(str(error)))
+
+
 app = FastAPI(
     title=settings.app_name,
     description="AI-powered code review platform",
     version="2.0.0",
+    lifespan=None,  # replaced below after init_platform_db is defined
 )
 
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    try:
+        yield
+    finally:
+        try:
+            from services.webhook_service import shutdown as _webhook_shutdown
+            _webhook_shutdown()
+        except Exception:  # pragma: no cover - best-effort
+            logger.exception("webhook shutdown failed")
+
+
+app.router.lifespan_context = _lifespan
+
+init_sentry()
 init_platform_db()
+
+# Apply any pending SQL migrations. Best-effort: don't crash the app on error
+# because SQLite dev DBs may not need them.
+try:
+    from services.migrations_runner import apply_migrations
+    apply_migrations()
+except Exception:  # pragma: no cover
+    logger.exception("migrations runner failed at startup")
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-CSRF-Token", "X-API-Key"],
+    expose_headers=["X-Request-ID"],
+    max_age=600,
 )
 app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(CSRFMiddleware)
 app.add_middleware(InMemoryRateLimiter, max_requests=settings.rate_limit_per_minute)
+app.add_middleware(RequestIDMiddleware)
 app.include_router(platform_router)
+
+install_observability(app)
 
 USE_MOCK = settings.use_mock
 client = default_llm_client if not USE_MOCK else None
@@ -118,8 +228,15 @@ async def http_exception_handler(_request: Request, exc: HTTPException):
 
 
 @app.exception_handler(Exception)
-async def unhandled_exception_handler(_request: Request, exc: Exception):
-    return JSONResponse(status_code=500, content={"detail": scrub_error_message("Internal server error")})
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    rid = getattr(request.state, "request_id", "-")
+    logger.error("Unhandled exception on %s %s", request.method, request.url.path,
+                 extra={"request_id": rid}, exc_info=exc)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error", "request_id": rid},
+        headers={"X-Request-ID": rid},
+    )
 
 
 def get_mock_review(code: str, language: str) -> dict:
@@ -144,7 +261,12 @@ def get_mock_review(code: str, language: str) -> dict:
     }
 
 
-def call_groq_review(code: str, language: str, files: Optional[List[Any]], custom_instructions: Optional[str]) -> dict:
+def call_groq_review(
+    code: str,
+    language: str,
+    files: Optional[List[Any]],
+    custom_instructions: Optional[str],
+) -> tuple[dict, LLMUsage]:
     sanitized_code = redact_sensitive_content(code).content
     files_context = ""
     if files:
@@ -179,13 +301,33 @@ Return ONLY a valid JSON object with this exact structure:
 }}
 Return ONLY the JSON, no markdown, no explanation."""
 
-    try:
-        response = client.chat.completions.create(
+    # Deterministic cache key. Custom instructions + file bytes participate so a
+    # meaningful change always invalidates the cache.
+    ckey = cache_key("review-v2", language, prompt)
+    cached = cache_get(ckey)
+    if cached is not None:
+        return cached, LLMUsage()
+
+    def _do_call() -> Any:
+        return client.chat.completions.create(
             model=DEFAULT_GROQ_MODEL,
             messages=[{"role": "user", "content": prompt}],
             temperature=0.2,
             max_tokens=4096,
         )
+
+    def _fallback() -> Any:
+        raise HTTPException(
+            status_code=503,
+            detail="LLM upstream unavailable; retry shortly or set USE_MOCK=true.",
+        )
+
+    try:
+        response = LLM_BREAKER.call(_do_call, fallback=_fallback)
+    except CircuitOpenError as e:  # pragma: no cover - defensive
+        raise HTTPException(status_code=503, detail=str(e))
+    except HTTPException:
+        raise
     except Exception as e:
         error_text = str(e).lower()
         if "model" in error_text or "not found" in error_text or "invalid_request" in error_text:
@@ -199,33 +341,212 @@ Return ONLY the JSON, no markdown, no explanation."""
     data = extract_json_payload(content)
     if not data:
         raise json.JSONDecodeError("Invalid JSON from LLM", content, 0)
-    return data
+    _clamp_review_payload(data)
+    usage = usage_from_openai_response(response)
+    if usage.prompt_tokens == 0 and usage.completion_tokens == 0:
+        usage = estimate_from_text(prompt, content)
+    cache_put(ckey, data)
+    return data, usage
 
 
-@app.get("/")
+def _clamp_review_payload(data: dict) -> None:
+    """Clamp LLM scores to the [0,10] range and enforce field defaults so
+    downstream Pydantic validation cannot fail on out-of-range values."""
+    scores = data.get("scores")
+    if isinstance(scores, dict):
+        for key in ("bugs", "security", "performance", "style", "best_practices"):
+            try:
+                scores[key] = max(0.0, min(10.0, float(scores.get(key, 0))))
+            except (TypeError, ValueError):
+                scores[key] = 0.0
+    try:
+        data["overall_score"] = max(0.0, min(10.0, float(data.get("overall_score", 0))))
+    except (TypeError, ValueError):
+        data["overall_score"] = 0.0
+    issues = data.get("issues")
+    if isinstance(issues, list):
+        for issue in issues:
+            if not isinstance(issue, dict):
+                continue
+            try:
+                issue["line"] = max(1, int(issue.get("line", 1)))
+            except (TypeError, ValueError):
+                issue["line"] = 1
+            if issue.get("severity") not in ("High", "Medium", "Low"):
+                issue["severity"] = "Medium"
+
+
+@app.get("/", tags=["Meta"], summary="Service root")
 async def root():
     return {"status": "running", "mode": "mock" if USE_MOCK else "live"}
 
 
-@app.post("/review", response_model=ReviewResponse)
-def review_code(request: ReviewRequest):
-    if not request.code.strip():
+@app.get("/health", tags=["Meta"], summary="Liveness probe")
+async def health():
+    return {"status": "ok", "mode": "mock" if USE_MOCK else "live"}
+
+
+@app.get("/health/deep", tags=["Meta"], summary="Readiness probe (DB + LLM)")
+async def health_deep():
+    result = deep_health()
+    if result["status"] != "ok":
+        return JSONResponse(status_code=503, content=result)
+    return result
+
+
+@app.get(
+    "/admin/audit",
+    tags=["Admin"],
+    summary="Paginated audit log (admin/service role)",
+)
+def admin_audit_list(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    action: Optional[str] = None,
+    actor_subject: Optional[str] = None,
+    outcome: Optional[str] = None,
+    _principal: Principal = Depends(require_role("admin", "service")),
+):
+    return {
+        "items": query_audit(
+            limit=limit,
+            offset=offset,
+            action=action,
+            actor_subject=actor_subject,
+            outcome=outcome,
+        ),
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+@app.get(
+    "/admin/cost",
+    tags=["Admin"],
+    summary="LLM spend summary over the last N days",
+)
+def admin_cost(
+    days: int = Query(30, ge=1, le=365),
+    _principal: Principal = Depends(require_role("admin", "service")),
+):
+    return cost_summary(days=days)
+
+
+@app.get(
+    "/admin/replay/{request_id}",
+    tags=["Admin"],
+    summary="Retrieve a persisted request payload for support / debugging",
+)
+def admin_replay(
+    request_id: str,
+    _principal: Principal = Depends(require_role("admin", "service")),
+):
+    result = get_replay(request_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="No replay for that request_id")
+    return result
+
+
+@app.get(
+    "/admin/cache",
+    tags=["Admin"],
+    summary="LLM response cache stats",
+)
+def admin_cache(_principal: Principal = Depends(require_role("admin", "service"))):
+    return cache_stats()
+
+
+@app.post(
+    "/review",
+    response_model=ReviewResponse,
+    tags=["Code Review"],
+    summary="Review a single code snippet",
+    description="Runs an AI-powered review over a single code snippet and any optional context files.",
+)
+def review_code(
+    request: Request,
+    payload: ReviewRequest,
+    principal: Principal = Depends(get_principal),
+):
+    if not payload.code.strip():
         raise HTTPException(status_code=400, detail="Code cannot be empty.")
+    _enforce_payload_limits(payload.code, payload.files, payload.custom_instructions)
+    request_id = getattr(request.state, "request_id", "-")
+    usage = LLMUsage()
     try:
         if USE_MOCK:
-            result = get_mock_review(request.code, request.language)
+            result = get_mock_review(payload.code, payload.language)
         else:
-            result = call_groq_review(request.code, request.language, request.files, request.custom_instructions)
-        return ReviewResponse(**result)
+            result, usage = call_groq_review(payload.code, payload.language, payload.files, payload.custom_instructions)
+        response = ReviewResponse(**result)
+    except HTTPException as exc:
+        record_replay(
+            request_id=request_id,
+            route="/review",
+            payload=payload.model_dump() if hasattr(payload, "model_dump") else payload.dict(),
+            outcome="error",
+            status_code=exc.status_code,
+            error=str(exc.detail),
+        )
+        raise
     except json.JSONDecodeError:
         raise HTTPException(status_code=502, detail="AI returned invalid JSON. Please try again.")
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        logger.exception("review_code failed")
+        record_replay(
+            request_id=request_id,
+            route="/review",
+            payload=payload.model_dump() if hasattr(payload, "model_dump") else payload.dict(),
+            outcome="error",
+            status_code=500,
+            error=str(e)[:2000],
+        )
+        raise _service_http_exception(e)
+    record_audit(
+        action="review",
+        actor_subject=principal.subject,
+        actor_scheme=principal.scheme,
+        resource_type="snippet",
+        detail={"language": payload.language, "score": response.overall_score, **usage.to_dict()},
+        request_id=request_id,
+        prompt_tokens=usage.prompt_tokens,
+        completion_tokens=usage.completion_tokens,
+        cost_usd=usage.cost_usd,
+    )
+    _record_llm_cost(usage.cost_usd)
+    return response
 
 
-@app.post("/detect-language", response_model=DetectLanguageResponse)
+@app.post(
+    "/review/batch",
+    response_model=List[ReviewResponse],
+    tags=["Code Review"],
+    summary="Batch review multiple snippets in one call",
+)
+def review_code_batch(
+    request: Request,
+    requests: List[ReviewRequest],
+    principal: Principal = Depends(get_principal),
+):
+    if not requests:
+        raise HTTPException(status_code=400, detail="Batch cannot be empty.")
+    if len(requests) > 20:
+        raise HTTPException(status_code=413, detail="Batch size exceeds 20.")
+    results: List[ReviewResponse] = []
+    for r in requests:
+        results.append(review_code(request, r, principal))
+    return results
+
+
+@app.post(
+    "/detect-language",
+    response_model=DetectLanguageResponse,
+    tags=["Code Review"],
+    summary="Detect the programming language of a snippet",
+)
 async def detect_language(request: DetectLanguageRequest):
-    return DetectLanguageResponse(language="Python") # simplified for brevity, mock handled in original
+    lang = detect_language_impl(request.code)
+    return DetectLanguageResponse(language=lang)
 
 
 @app.post("/repo/analyze", response_model=RepositoryIntelligenceResponse)
@@ -234,130 +555,132 @@ def repo_intelligence(request: RepositoryIntelligenceRequest):
     try:
         # client is None if USE_MOCK is true, otherwise we pass the groq client
         groq_client = None if USE_MOCK else client
-        sanitized_files, _ = sanitize_files_for_llm(request.files)
+        sanitized_files = _prepare_repository_files(request.files)
         result = analyze_repository(sanitized_files, USE_MOCK, groq_client)
         return RepositoryIntelligenceResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 
 @app.post("/apply-fix", response_model=ApplyFixResponse)
 async def apply_fix(request: ApplyFixRequest):
     try:
+        _enforce_payload_limits(code=request.code)
         groq_client = None if USE_MOCK else client
-        result = generate_auto_fix(request.code, request.issue, USE_MOCK, groq_client)
+        safe_code = redact_sensitive_content(request.code).content
+        result = generate_auto_fix(safe_code, request.issue, USE_MOCK, groq_client)
         return ApplyFixResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/architecture", response_model=ArchitectureAnalysisResponse)
 @app.post("/architecture/analysis", response_model=ArchitectureAnalysisResponse)
 def get_architecture_analysis(request: ArchitectureAnalysisRequest):
     try:
         groq_client = None if USE_MOCK else client
-        sanitized_files, _ = sanitize_files_for_llm(request.files)
+        sanitized_files = _prepare_repository_files(request.files)
         result = analyze_architecture(sanitized_files, request.intelligence, USE_MOCK, groq_client)
         return ArchitectureAnalysisResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/roadmap", response_model=ArchitectureRoadmapResponse)
 @app.post("/architecture/roadmap", response_model=ArchitectureRoadmapResponse)
 def get_architecture_roadmap(request: ArchitectureAnalysisRequest):
     try:
         groq_client = None if USE_MOCK else client
-        sanitized_files, _ = sanitize_files_for_llm(request.files)
+        sanitized_files = _prepare_repository_files(request.files)
         result = generate_roadmap(sanitized_files, request.intelligence, USE_MOCK, groq_client)
         return ArchitectureRoadmapResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/technical-debt", response_model=TechnicalDebtResponse)
 @app.post("/technical-debt", response_model=TechnicalDebtResponse)
 def get_technical_debt(request: TechnicalDebtRequest):
     try:
         groq_client = None if USE_MOCK else client
-        sanitized_files, _ = sanitize_files_for_llm(request.files)
+        sanitized_files = _prepare_repository_files(request.files)
         result = analyze_technical_debt(sanitized_files, request.intelligence, USE_MOCK, groq_client)
         return TechnicalDebtResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/traverse", response_model=RepositoryTraversalResponse)
 def repo_traverse(request: RepositoryIntelligenceRequest):
     try:
-        result = RepositoryTraversal.traverse_repository(request.files)
+        result = RepositoryTraversal.traverse_repository(_prepare_repository_files(request.files))
         return RepositoryTraversalResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/cross-file", response_model=CrossFileAnalysisResponse)
 @app.post("/repo/cross-file-analysis", response_model=CrossFileAnalysisResponse)
 def repo_cross_file(request: ChangeImpactRequest): # Using ChangeImpactRequest since it has files & traversal_data
     try:
-        result = CrossFileAnalyzer.analyze_cross_file_logic(request.files, request.traversal_data)
+        result = CrossFileAnalyzer.analyze_cross_file_logic(_prepare_repository_files(request.files), request.traversal_data)
         return CrossFileAnalysisResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/change-impact", response_model=ChangeImpactResponse)
 def repo_change_impact(request: ChangeImpactRequest):
     try:
-        result = ChangeImpactAnalyzer.calculate_blast_radius(request.target_file, request.files, request.traversal_data)
+        result = ChangeImpactAnalyzer.calculate_blast_radius(request.target_file, _prepare_repository_files(request.files), request.traversal_data)
         return ChangeImpactResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/dead-code", response_model=DeadCodeResponse)
 def repo_dead_code(request: ChangeImpactRequest): # Using ChangeImpactRequest for traversal_data
     try:
-        result = DeadCodeDetector.detect_dead_code(request.files, request.traversal_data)
+        result = DeadCodeDetector.detect_dead_code(_prepare_repository_files(request.files), request.traversal_data)
         return DeadCodeResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/dependency-maps", response_model=DependencyMapResponse)
 @app.post("/repo/dependencies", response_model=DependencyMapResponse)
 def repo_dependencies(request: ChangeImpactRequest):
     try:
-        result = DependencyMapper.generate_dependency_maps(request.files, request.traversal_data)
+        result = DependencyMapper.generate_dependency_maps(_prepare_repository_files(request.files), request.traversal_data)
         return DependencyMapResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/root-cause", response_model=RootCauseResponse)
 def repo_root_cause(request: RootCauseRequest):
     try:
         # Assuming traversal data is not needed for mock or passed empty, or we expand the model
-        result = RootCauseEngine.trace_root_cause(request.issue, request.files, {})
+        result = RootCauseEngine.trace_root_cause(request.issue, _prepare_repository_files(request.files), {})
         return RootCauseResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/simulate", response_model=SimulationResponse)
 def repo_simulate(request: SimulationRequest):
     try:
-        result = RepositorySimulator.simulate_scenario(request.scenario, request.files, request.traversal_data)
+        result = RepositorySimulator.simulate_scenario(request.scenario, _prepare_repository_files(request.files), request.traversal_data)
         return SimulationResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/health", response_model=RepositoryHealthResponse)
 def repo_health(request: ChangeImpactRequest):
     try:
-        result = RepositoryHealthEngine.calculate_health(request.files, request.traversal_data)
+        result = RepositoryHealthEngine.calculate_health(_prepare_repository_files(request.files), request.traversal_data)
         return RepositoryHealthResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/memory", response_model=RepositoryMemoryResponse)
 @app.post("/repo/v2/memory", response_model=RepositoryMemoryResponse)
 def repo_memory(request: RepositoryMemoryRequest):
     try:
-        result = RepositoryMemoryEngine.analyze_memory(request.repository_url, request.files)
+        result = RepositoryMemoryEngine.analyze_memory(request.repository_url, _prepare_repository_files(request.files))
         return RepositoryMemoryResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/timeline", response_model=RepositoryTimelineResponse)
 @app.post("/repo/v2/timeline", response_model=RepositoryTimelineResponse)
@@ -366,116 +689,116 @@ def repo_timeline(request: RepositoryTimelineRequest):
         result = RepositoryTimelineEngine.generate_timeline(request.repository_url)
         return RepositoryTimelineResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/predict-bugs", response_model=BugPredictionResponse)
 @app.post("/repo/bug-prediction", response_model=BugPredictionResponse)
 @app.post("/repo/v2/bug-prediction", response_model=BugPredictionResponse)
 def repo_bug_prediction(request: BugPredictionRequest):
     try:
-        result = BugPredictionEngine.predict_bugs(request.files)
+        result = BugPredictionEngine.predict_bugs(_prepare_repository_files(request.files))
         return BugPredictionResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/risk-heatmap", response_model=RiskHeatmapResponse)
 @app.post("/repo/v2/risk-heatmap", response_model=RiskHeatmapResponse)
 def repo_risk_heatmap(request: RiskHeatmapRequest):
     try:
-        result = RiskHeatmapEngine.generate_heatmap(request.files)
+        result = RiskHeatmapEngine.generate_heatmap(_prepare_repository_files(request.files))
         return RiskHeatmapResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/onboarding-plan", response_model=OnboardingAssistantResponse)
 @app.post("/repo/onboarding", response_model=OnboardingAssistantResponse)
 @app.post("/repo/v2/onboarding", response_model=OnboardingAssistantResponse)
 def repo_onboarding(request: OnboardingAssistantRequest):
     try:
-        result = OnboardingAssistantEngine.generate_onboarding_plan(request.files)
+        result = OnboardingAssistantEngine.generate_onboarding_plan(_prepare_repository_files(request.files))
         return OnboardingAssistantResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/decision-analysis", response_model=DecisionAnalyzerResponse)
 @app.post("/repo/decision-analyzer", response_model=DecisionAnalyzerResponse)
 @app.post("/repo/v2/decision-analyzer", response_model=DecisionAnalyzerResponse)
 def repo_decision_analyzer(request: DecisionAnalyzerRequest):
     try:
-        result = DecisionAnalyzerEngine.analyze_decision(request.question, request.files)
+        result = DecisionAnalyzerEngine.analyze_decision(request.question, _prepare_repository_files(request.files))
         return DecisionAnalyzerResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/migration-plan", response_model=MigrationPlannerResponse)
 @app.post("/repo/migration-planner", response_model=MigrationPlannerResponse)
 @app.post("/repo/v2/migration-planner", response_model=MigrationPlannerResponse)
 def repo_migration_planner(request: MigrationPlannerRequest):
     try:
-        result = MigrationPlannerEngine.plan_migration(request.migration_goal, request.files)
+        result = MigrationPlannerEngine.plan_migration(request.migration_goal, _prepare_repository_files(request.files))
         return MigrationPlannerResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/refactoring-simulation", response_model=RefactoringSimulatorResponse)
 @app.post("/repo/refactoring-simulator", response_model=RefactoringSimulatorResponse)
 @app.post("/repo/v2/refactoring-simulator", response_model=RefactoringSimulatorResponse)
 def repo_refactoring_simulator(request: RefactoringSimulatorRequest):
     try:
-        result = RefactoringSimulatorEngine.simulate_refactoring(request.scenario, request.files)
+        result = RefactoringSimulatorEngine.simulate_refactoring(request.scenario, _prepare_repository_files(request.files))
         return RefactoringSimulatorResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/release-readiness", response_model=ReleaseReadinessResponse)
 @app.post("/repo/v2/release-readiness", response_model=ReleaseReadinessResponse)
 def repo_release_readiness(request: ReleaseReadinessRequest):
     try:
-        result = ReleaseReadinessEngine.calculate_readiness(request.files)
+        result = ReleaseReadinessEngine.calculate_readiness(_prepare_repository_files(request.files))
         return ReleaseReadinessResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/engineering-cost", response_model=EngineeringCostResponse)
 @app.post("/repo/v2/engineering-cost", response_model=EngineeringCostResponse)
 def repo_engineering_cost(request: EngineeringCostRequest):
     try:
-        result = EngineeringCostEngine.analyze_cost(request.files)
+        result = EngineeringCostEngine.analyze_cost(_prepare_repository_files(request.files))
         return EngineeringCostResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/bug-intelligence", response_model=BugIntelligenceResponse)
 def repo_bug_intelligence(request: BugIntelligenceRequest):
     try:
-        result = BugIntelligenceEngine.analyze_repository(request.files)
+        result = BugIntelligenceEngine.analyze_repository(_prepare_repository_files(request.files))
         return BugIntelligenceResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/scan", response_model=RepositoryScanResponse)
 def repo_scan(request: RepositoryScanRequest):
     try:
-        result = RepositoryScanner.scan_repository(request.files)
+        result = RepositoryScanner.scan_repository(_prepare_repository_files(request.files))
         return RepositoryScanResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/failure-propagation", response_model=FailurePropagationResponse)
 def repo_failure_propagation(request: FailurePropagationRequest):
     try:
-        result = FailurePropagationAnalyzer.analyze_propagation(request.files, request.traversal_data)
+        result = FailurePropagationAnalyzer.analyze_propagation(_prepare_repository_files(request.files), request.traversal_data)
         return FailurePropagationResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/cross-file-bugs", response_model=CrossFileBugResponse)
 def repo_cross_file_bugs(request: CrossFileBugRequest):
     try:
-        result = CrossFileBugEngine.analyze_cross_file_issues(request.files, request.traversal_data)
+        result = CrossFileBugEngine.analyze_cross_file_issues(_prepare_repository_files(request.files), request.traversal_data)
         return CrossFileBugResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/trend-analysis", response_model=TrendAnalysisResponse)
 def repo_trend_analysis(request: TrendAnalysisRequest):
@@ -483,23 +806,23 @@ def repo_trend_analysis(request: TrendAnalysisRequest):
         result = TrendAnalyzer.analyze_trends(request.scan_history)
         return TrendAnalysisResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/team-aggregation", response_model=TeamAggregationResponse)
 def repo_team_aggregation(request: TeamAggregationRequest):
     try:
-        result = TeamAggregator.aggregate_by_team(request.files, request.team_mapping)
+        result = TeamAggregator.aggregate_by_team(_prepare_repository_files(request.files), request.team_mapping)
         return TeamAggregationResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/repo/auto-remediation", response_model=AutoRemediationResponse)
 def repo_auto_remediation(request: AutoRemediationRequest):
     try:
-        result = AutoRemediationEngine.suggest_fixes(request.files, request.issues)
+        result = AutoRemediationEngine.suggest_fixes(_prepare_repository_files(request.files), request.issues)
         return AutoRemediationResponse(**result)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=scrub_error_message(str(e)))
+        raise _service_http_exception(e)
 
 @app.post("/chat")
 async def chat_endpoint(request: ChatRequest):
@@ -512,15 +835,16 @@ async def chat_endpoint(request: ChatRequest):
 
     if request.is_global_mode:
         system_prompt = "You are CodeSpectra AI Engineering Intelligence Platform V2, an expert AI Tech Lead, Architect, and Engineering Manager. You have access to Repository Intelligence, Bug Prediction, Timeline Memory, Risk Heatmaps, and Engineering Cost metrics."
-        context_msg = f"Repository Context (Intelligence & Maps):\n{json.dumps(request.intelligence)}\n\nPlease answer the user's advanced engineering question."
+        safe_intelligence = redact_sensitive_content(json.dumps(request.intelligence)).content
+        context_msg = f"Repository Context (Intelligence & Maps):\n{safe_intelligence}\n\nPlease answer the user's advanced engineering question."
     else:
         system_prompt = "You are CodeSpectra AI, an expert programming assistant focusing on the currently viewed code."
         context_msg = f"Code Context:\n{redact_sensitive_content(request.code).content}\n\nReview Issues:\n{json.dumps(request.issues)}"
     
     messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": context_msg}]
     for msg in request.chat_history:
-        messages.append({"role": msg.role, "content": msg.content})
-    messages.append({"role": "user", "content": request.message})
+        messages.append({"role": msg.role, "content": redact_sensitive_content(msg.content).content})
+    messages.append({"role": "user", "content": redact_sensitive_content(request.message).content})
 
     def generate():
         try:

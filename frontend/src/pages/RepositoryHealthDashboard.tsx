@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Activity, ShieldCheck, Zap, HeartPulse, Clock, GitBranch } from 'lucide-react'
 import { useReviewStore } from '../store/reviewStore'
+import { getRepositoryHealth } from '../api/reviewApi'
 
 interface HealthData {
   security_score: number
@@ -18,13 +19,13 @@ interface MetricCardProps {
   title: string
   score: number
   icon: React.ReactNode
-  color: string
+  tone: string
 }
 
-function MetricCard({ title, score, icon, color }: MetricCardProps) {
+function MetricCard({ title, score, icon, tone }: MetricCardProps) {
   return (
     <div className="bg-neutral-900/50 border border-neutral-800 p-6 rounded-2xl flex flex-col items-center text-center group hover:bg-neutral-900 transition-colors">
-      <div className={`p-4 rounded-full mb-4 bg-neutral-950 border border-neutral-800 text-${color}-400 group-hover:scale-110 transition-transform shadow-lg shadow-${color}-900/20`}>
+      <div className={`p-4 rounded-full mb-4 bg-neutral-950 border border-neutral-800 group-hover:scale-110 transition-transform shadow-lg ${tone}`}>
         {icon}
       </div>
       <h3 className="text-neutral-400 text-sm uppercase tracking-wider font-semibold mb-2">{title}</h3>
@@ -43,47 +44,41 @@ export default function RepositoryHealthDashboard() {
   const { files } = useReviewStore()
 
   useEffect(() => {
+    if (files.length === 0) return
+    let cancelled = false
+
     const fetchHealth = async () => {
       try {
-        const response = await fetch(import.meta.env.VITE_API_URL || '/api/repo/health', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ files, traversal_data: {} })
-        })
-
-        if (!response.ok) throw new Error('Failed to fetch health data')
-        const data = await response.json()
-        return data
-      } catch (err) {
-        console.error('Health fetch error:', err)
-        return {
-          security_score: 8.5,
-          architecture_score: 7.2,
-          performance_score: 8.0,
-          maintainability_score: 6.5,
-          complexity_score: 7.0,
-          dependency_risk_score: 6.8,
-          technical_debt_score: 7.5,
-          engineering_health_score: 7.3,
-          historical_trend: "Import files to get real health analysis."
+        const data = await getRepositoryHealth(files) as HealthData
+        if (!cancelled) {
+          setHealth(data)
+          setError(null)
         }
+      } catch (err) {
+        if (!cancelled) {
+          setHealth(null)
+          setError(err instanceof Error ? err.message : 'Failed to fetch health data')
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
       }
     }
 
-    if (files.length > 0) {
-      fetchHealth().then(data => {
-        setHealth(data)
-        setError(null)
-        setLoading(false)
-      })
-    } else {
-      fetchHealth().then(data => {
-        setHealth(data)
-        setError('Import files to get real health analysis.')
-        setLoading(false)
-      })
-    }
+    void fetchHealth()
+    return () => { cancelled = true }
   }, [files])
+
+  if (files.length === 0) {
+    return (
+      <div className="min-h-screen bg-neutral-950 flex items-center justify-center p-6 text-center text-neutral-300">
+        <div>
+          <HeartPulse className="mx-auto mb-4 h-12 w-12 text-emerald-400" />
+          <h1 className="text-2xl font-bold text-white">Repository Health</h1>
+          <p className="mt-2 text-neutral-400">Import repository files in the reviewer to calculate real health scores.</p>
+        </div>
+      </div>
+    )
+  }
 
   if (loading) {
     return (
@@ -129,10 +124,10 @@ export default function RepositoryHealthDashboard() {
              </div>
           </div>
 
-          <MetricCard title="Security" score={health?.security_score || 0} icon={<ShieldCheck className="w-5 h-5 md:w-6 md:h-6" />} color="emerald" />
-          <MetricCard title="Architecture" score={health?.architecture_score || 0} icon={<GitBranch className="w-5 h-5 md:w-6 md:h-6" />} color="indigo" />
-          <MetricCard title="Performance" score={health?.performance_score || 0} icon={<Zap className="w-5 h-5 md:w-6 md:h-6" />} color="yellow" />
-          <MetricCard title="Maintainability" score={health?.maintainability_score || 0} icon={<Clock className="w-5 h-5 md:w-6 md:h-6" />} color="blue" />
+          <MetricCard title="Security" score={health?.security_score || 0} icon={<ShieldCheck className="w-5 h-5 md:w-6 md:h-6" />} tone="text-emerald-400 shadow-emerald-900/20" />
+          <MetricCard title="Architecture" score={health?.architecture_score || 0} icon={<GitBranch className="w-5 h-5 md:w-6 md:h-6" />} tone="text-indigo-400 shadow-indigo-900/20" />
+          <MetricCard title="Performance" score={health?.performance_score || 0} icon={<Zap className="w-5 h-5 md:w-6 md:h-6" />} tone="text-yellow-400 shadow-yellow-900/20" />
+          <MetricCard title="Maintainability" score={health?.maintainability_score || 0} icon={<Clock className="w-5 h-5 md:w-6 md:h-6" />} tone="text-blue-400 shadow-blue-900/20" />
         </div>
       </div>
     </div>

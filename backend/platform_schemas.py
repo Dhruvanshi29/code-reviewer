@@ -51,7 +51,7 @@ class CommonFinding(BaseModel):
 
 class SecurityScanRequest(BaseModel):
     repository_key: str = "default"
-    files: List[FileEntry]
+    files: List[FileEntry] = Field(..., max_length=200)
     base_ref: Optional[str] = None
     scan_types: List[str] = Field(
         default_factory=lambda: [
@@ -120,7 +120,7 @@ class PolicyEvaluationResult(BaseModel):
 
 class AnalysisRequest(BaseModel):
     repository_key: str = "default"
-    files: List[FileEntry]
+    files: List[FileEntry] = Field(..., max_length=200)
     base_ref: Optional[str] = None
     analysis_type: Literal["security_scan", "repository_analysis"] = "security_scan"
     scan_types: List[str] = Field(default_factory=list)
@@ -149,7 +149,7 @@ class JobStatusResponse(BaseModel):
 class WorkflowStartRequest(BaseModel):
     workflow_type: WorkflowType
     repository_key: str = "default"
-    files: List[FileEntry] = Field(default_factory=list)
+    files: List[FileEntry] = Field(default_factory=list, max_length=200)
     context: Dict[str, Any] = Field(default_factory=dict)
     async_run: bool = True
 
@@ -214,7 +214,7 @@ class SBOMExportResponse(BaseModel):
 class KnowledgeGraphBuildRequest(BaseModel):
     repository_key: str = "default"
     repository_url: Optional[str] = None
-    files: List[FileEntry]
+    files: List[FileEntry] = Field(..., max_length=200)
 
 
 class KnowledgeGraphNode(BaseModel):
@@ -257,8 +257,8 @@ class KnowledgeGraphResponse(BaseModel):
 
 class SemanticSearchRequest(BaseModel):
     repository_key: str = "default"
-    query: str = Field(..., min_length=2)
-    files: List[FileEntry] = Field(default_factory=list)
+    query: str = Field(..., min_length=2, max_length=2_000)
+    files: List[FileEntry] = Field(default_factory=list, max_length=200)
     top_k: int = Field(default=8, ge=1, le=25)
     repository_url: Optional[str] = None
 

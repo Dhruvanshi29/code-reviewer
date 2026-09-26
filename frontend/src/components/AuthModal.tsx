@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Mail, Lock, Loader2, LogIn, AlertCircle, AlertTriangle, Eye, EyeOff, Sparkles } from 'lucide-react'
+import { useFocusTrap } from '../hooks/useFocusTrap'
 
 interface AuthModalProps {
   isOpen: boolean
@@ -16,6 +17,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const modalRef = useFocusTrap<HTMLDivElement>(isOpen, onClose)
 
   const reset = () => { setError(null); setMessage(null) }
 
@@ -90,10 +92,11 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} className="absolute inset-0 bg-black/70 backdrop-blur-md" />
 
           <motion.div
+            ref={modalRef}
             initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
@@ -112,7 +115,7 @@ export default function AuthModal({ isOpen, onClose }: AuthModalProps) {
                 <div className="w-12 h-12 bg-gradient-to-br from-indigo-500 to-violet-600 rounded-xl mx-auto flex items-center justify-center mb-4 shadow-lg shadow-indigo-500/30">
                   {mode === 'reset' ? <Mail size={22} className="text-white" /> : <LogIn size={22} className="text-white" />}
                 </div>
-                <h2 className="text-2xl font-bold text-white mb-1">{titles[mode]}</h2>
+                <h2 id="auth-modal-title" className="text-2xl font-bold text-white mb-1">{titles[mode]}</h2>
                 <p className="text-gray-400 text-sm">{subtitles[mode]}</p>
               </div>
 

@@ -7,7 +7,12 @@ psycopg2-binary==2.9.12
 sqlalchemy==2.0.43
 pytest==8.4.2
 httpx==0.28.1
-langgraph
-langchain-core
-langchain-groq
-openai
+langgraph==0.6.4
+langchain-core==0.3.63
+langchain-groq==0.3.4
+openai==1.109.1
+tenacity==9.0.0
+PyJWT[crypto]==2.10.1
+prometheus-fastapi-instrumentator==7.1.0
+# Optional (auto-detected at runtime):
+# sentry-sdk[fastapi]==2.19.2

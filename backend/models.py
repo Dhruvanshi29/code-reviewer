@@ -1,25 +1,40 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import List, Optional, Dict, Any
 
 
+_ALLOWED_CATEGORIES = {"Bugs", "Security", "Performance", "Style", "Best Practices"}
+_ALLOWED_SEVERITIES = {"High", "Medium", "Low"}
+
+
 class FileEntry(BaseModel):
-    name: str
-    content: str
+    name: str = Field(..., min_length=1, max_length=1024)
+    content: str = Field(..., max_length=1_000_000)
+
+    @field_validator("name")
+    @classmethod
+    def _no_path_traversal(cls, v: str) -> str:
+        # Reject absolute paths and traversal to prevent server-side path abuse
+        # when downstream services persist or open by name.
+        if v.startswith(("/", "\\")) or ".." in v.replace("\\", "/").split("/"):
+            raise ValueError("File name must be a relative path without '..'.")
+        if "\x00" in v:
+            raise ValueError("File name contains null byte.")
+        return v
 
 
 class ReviewRequest(BaseModel):
-    code: str = Field(..., description="The main source code to review")
-    language: str = Field(default="auto", description="Programming language")
-    files: Optional[List[FileEntry]] = Field(default=[], description="Additional context files")
-    custom_instructions: Optional[str] = Field(default="", description="User custom rules")
+    code: str = Field(..., min_length=1, max_length=200_000, description="The main source code to review")
+    language: str = Field(default="auto", max_length=64, description="Programming language")
+    files: Optional[List[FileEntry]] = Field(default_factory=list, description="Additional context files")
+    custom_instructions: Optional[str] = Field(default="", max_length=8000, description="User custom rules")
 
 
 class DetectLanguageRequest(BaseModel):
-    code: str = Field(..., description="The source code to detect language from")
+    code: str = Field(..., min_length=1, max_length=200_000, description="The source code to detect language from")
 
 
 class ApplyFixRequest(BaseModel):
-    code: str = Field(..., description="The original source code")
+    code: str = Field(..., min_length=1, max_length=200_000, description="The original source code")
     issue: dict = Field(..., description="The issue object to fix")
 
 
@@ -32,11 +47,25 @@ class ScoreBreakdown(BaseModel):
 
 
 class CodeIssue(BaseModel):
-    line: int
+    line: int = Field(..., ge=1)
     category: str
-    severity: str  # "High", "Medium", "Low"
-    problem: str
-    suggestion: str
+    severity: str
+    problem: str = Field(..., min_length=1, max_length=2000)
+    suggestion: str = Field(..., min_length=1, max_length=2000)
+
+    @field_validator("category")
+    @classmethod
+    def _valid_category(cls, v: str) -> str:
+        if v not in _ALLOWED_CATEGORIES:
+            raise ValueError(f"category must be one of {sorted(_ALLOWED_CATEGORIES)}")
+        return v
+
+    @field_validator("severity")
+    @classmethod
+    def _valid_severity(cls, v: str) -> str:
+        if v not in _ALLOWED_SEVERITIES:
+            raise ValueError(f"severity must be one of {sorted(_ALLOWED_SEVERITIES)}")
+        return v
 
 
 class ReviewResponse(BaseModel):
@@ -59,14 +88,14 @@ class ApplyFixResponse(BaseModel):
 
 class ChatMessage(BaseModel):
     role: str
-    content: str
+    content: str = Field(..., max_length=8_000)
 
 
 class ChatRequest(BaseModel):
-    message: str
-    code: str
-    issues: List[Dict[str, Any]]
-    chat_history: List[ChatMessage]
+    message: str = Field(..., min_length=1, max_length=8_000)
+    code: str = Field(default="", max_length=200_000)
+    issues: List[Dict[str, Any]] = Field(default_factory=list, max_length=200)
+    chat_history: List[ChatMessage] = Field(default_factory=list, max_length=50)
     intelligence: Optional[Dict[str, Any]] = None
     is_global_mode: Optional[bool] = False
 

@@ -13,6 +13,8 @@ DATABASE_URL = _raw_db_url.replace("postgres://", "postgresql://", 1)
 engine = create_engine(
     DATABASE_URL,
     future=True,
+    pool_pre_ping=True,
+    pool_recycle=1800,
     connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
 )
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)

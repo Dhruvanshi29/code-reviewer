@@ -6,10 +6,18 @@ from dataclasses import dataclass
 
 DANGEROUS_COMMAND_PATTERNS = [
     re.compile(r"\brm\s+-rf\b", re.IGNORECASE),
-    re.compile(r"\bDROP\s+TABLE\b", re.IGNORECASE),
-    re.compile(r"\bTRUNCATE\s+TABLE\b", re.IGNORECASE),
+    re.compile(r"\b(?:DROP|TRUNCATE|ALTER)\s+(?:TABLE|DATABASE|SCHEMA)\b", re.IGNORECASE),
+    re.compile(r"\bGRANT\s+ALL\b", re.IGNORECASE),
+    re.compile(r"\bexec(?:ute)?\s*\(", re.IGNORECASE),
+    re.compile(r"\b(?:xp_cmdshell|sp_executesql)\b", re.IGNORECASE),
     re.compile(r"\bcurl\b.+\|\s*(?:sh|bash|zsh)\b", re.IGNORECASE),
-    re.compile(r"\bInvoke-Expression\b", re.IGNORECASE),
+    re.compile(r"\bwget\b.+\|\s*(?:sh|bash|zsh)\b", re.IGNORECASE),
+    re.compile(r"\bInvoke-Expression\b|\biex\s+\(", re.IGNORECASE),
+    re.compile(r":\(\)\s*\{\s*:\|:&\s*\};:", re.IGNORECASE),  # fork bomb
+    re.compile(r"\bmkfs(?:\.[a-z0-9]+)?\b", re.IGNORECASE),
+    re.compile(r"\bdd\s+if=/dev/(?:zero|random|urandom)\b", re.IGNORECASE),
+    re.compile(r">\s*/dev/sd[a-z]", re.IGNORECASE),
+    re.compile(r"\bchmod\s+-R\s+777\b", re.IGNORECASE),
 ]
 SENSITIVE_PATH_PATTERNS = [
     re.compile(r"(^|/)\.github/workflows/", re.IGNORECASE),

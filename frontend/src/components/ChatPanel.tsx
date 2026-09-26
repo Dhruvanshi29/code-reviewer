@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { Send, Bot, User } from 'lucide-react'
 import { useReviewStore } from '../store/reviewStore'
-import { API_BASE_URL } from '../api/reviewApi'
+import { API_BASE_URL, getApiRequestHeaders } from '../api/reviewApi'
 
 interface ChatMessage {
   role: 'user' | 'assistant'
@@ -42,7 +42,8 @@ export default function ChatPanel({ isGlobalMode = false, intelligence = null }:
     try {
       const response = await fetch(`${API_BASE_URL}/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await getApiRequestHeaders(),
+        credentials: 'include',
         body: JSON.stringify({
           message: userMessage.content,
           code: isGlobalMode ? "" : code,
@@ -54,32 +55,44 @@ export default function ChatPanel({ isGlobalMode = false, intelligence = null }:
       })
 
       if (!response.ok) throw new Error('Network response was not ok')
-      
+
       const reader = response.body?.getReader()
       const decoder = new TextDecoder()
       let assistantMessage = ''
+      let buffer = ''
+      let sawDone = false
 
       setMessages(prev => [...prev, { role: 'assistant', content: '' }])
 
       if (reader) {
-        while (true) {
+        while (!sawDone) {
           const { done, value } = await reader.read()
           if (done) break
-          const chunk = decoder.decode(value)
-          
-          // SSE data format is typically "data: chunk\n\n"
-          const lines = chunk.split('\n')
-          for (const line of lines) {
+          buffer += decoder.decode(value, { stream: true })
+
+          // Extract complete SSE lines. Keep any partial trailing line in the buffer.
+          let newlineIndex = buffer.indexOf('\n')
+          while (newlineIndex !== -1) {
+            const line = buffer.slice(0, newlineIndex).replace(/\r$/, '')
+            buffer = buffer.slice(newlineIndex + 1)
+
             if (line.startsWith('data: ')) {
               const data = line.slice(6)
-              if (data === '[DONE]') break
+              if (data === '[DONE]') {
+                sawDone = true
+                break
+              }
               assistantMessage += data
               setMessages(prev => {
                 const newArr = [...prev]
-                newArr[newArr.length - 1].content = assistantMessage
+                newArr[newArr.length - 1] = {
+                  ...newArr[newArr.length - 1],
+                  content: assistantMessage,
+                }
                 return newArr
               })
             }
+            newlineIndex = buffer.indexOf('\n')
           }
         }
       }

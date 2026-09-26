@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, GitBranch as Github, Loader2 } from 'lucide-react'
 import { useReviewStore } from '../store/reviewStore'
+import { useFocusTrap } from '../hooks/useFocusTrap'
 
 interface GitHubImportModalProps {
   isOpen: boolean
@@ -12,7 +13,8 @@ export default function GitHubImportModal({ isOpen, onClose }: GitHubImportModal
   const [url, setUrl] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  
+  const modalRef = useFocusTrap<HTMLDivElement>(isOpen, onClose)
+
   const { setCode, setLanguage } = useReviewStore()
 
   const handleImport = async (e: React.FormEvent) => {
@@ -57,7 +59,7 @@ export default function GitHubImportModal({ isOpen, onClose }: GitHubImportModal
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="github-import-title">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -66,6 +68,7 @@ export default function GitHubImportModal({ isOpen, onClose }: GitHubImportModal
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
           />
           <motion.div
+            ref={modalRef}
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
@@ -82,7 +85,7 @@ export default function GitHubImportModal({ isOpen, onClose }: GitHubImportModal
               <div className="p-2 bg-gray-800 rounded-xl">
                 <Github size={24} className="text-white" />
               </div>
-              <h2 className="text-xl font-bold text-white">Import from GitHub</h2>
+              <h2 id="github-import-title" className="text-xl font-bold text-white">Import from GitHub</h2>
             </div>
 
             {error && (
