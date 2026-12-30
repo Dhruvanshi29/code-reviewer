@@ -149,30 +149,33 @@ export default function ExportButtons() {
   }
 
   return (
-    <div className="flex items-center gap-2 flex-wrap">
+    <div className="flex items-center gap-2">
       <button
         id="export-pdf-btn"
+        aria-label="Download PDF"
         onClick={exportPDF}
         className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg bg-gradient-to-r from-primary-500 to-violet-500 text-white hover:opacity-90 transition-all duration-200 shadow-sm"
       >
         <Download size={13} />
-        PDF
+        <span className="hidden sm:inline">PDF</span>
       </button>
       <button
         id="export-md-btn"
+        aria-label="Download Markdown"
         onClick={exportMarkdown}
-        className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg border border-primary-200 text-primary-600 hover:bg-primary-50 transition-all duration-200"
+        className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg border border-primary-500/40 text-primary-300 hover:bg-primary-500/10 transition-all duration-200"
       >
         <FileText size={13} />
-        Markdown
+        <span className="hidden sm:inline">Markdown</span>
       </button>
       <button
         id="copy-summary-btn"
+        aria-label="Copy summary"
         onClick={copyToClipboard}
-        className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 transition-all duration-200"
+        className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg border border-white/15 text-gray-300 hover:bg-white/5 transition-all duration-200"
       >
         {copied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
-        {copied ? 'Copied!' : 'Copy'}
+        <span className="hidden sm:inline">{copied ? 'Copied!' : 'Copy'}</span>
       </button>
     </div>
   )

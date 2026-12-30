@@ -39,16 +39,18 @@ export default defineConfig(({ mode }) => {
     build: {
       sourcemap: mode !== 'production',
       chunkSizeWarningLimit: 1500,
-      rollupOptions: {
+      rolldownOptions: {
         output: {
-          manualChunks(moduleId) {
-            if (!moduleId.includes('node_modules')) return undefined
-            if (/node_modules[\\/](react|react-dom|react-router|react-router-dom)[\\/]/.test(moduleId)) return 'react'
-            if (moduleId.includes('@monaco-editor') || moduleId.includes('monaco-editor')) return 'monaco'
-            if (moduleId.includes('framer-motion')) return 'motion'
-            if (moduleId.includes('@supabase')) return 'supabase'
-            if (moduleId.includes('jspdf') || moduleId.includes('jszip')) return 'pdf'
-            return undefined
+          codeSplitting: {
+            // A group also takes in what its modules import, so React must win
+            // over the 4.5 MB editor or every page has to download the editor.
+            groups: [
+              { name: 'react', test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]|vite[\\/]preload-helper/, priority: 30 },
+              { name: 'motion', test: /node_modules[\\/](framer-motion|motion-dom|motion-utils)[\\/]/, priority: 20 },
+              { name: 'supabase', test: /node_modules[\\/]@supabase[\\/]/, priority: 20 },
+              { name: 'monaco', test: /node_modules[\\/](@monaco-editor|monaco-editor)[\\/]/, priority: 10 },
+              { name: 'pdf', test: /node_modules[\\/](jspdf|jszip)[\\/]/, priority: 10 },
+            ],
           },
         },
       },

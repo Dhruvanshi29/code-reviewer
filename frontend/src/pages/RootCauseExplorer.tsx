@@ -1,35 +1,25 @@
 import { useState } from 'react'
 import { ShieldAlert, Bug, ArrowDown, Settings } from 'lucide-react'
-
-interface RootCauseResult {
-  issue: string
-  root_cause: string
-  affected_files: string[]
-  affected_modules: string[]
-  recommended_fix: string
-}
+import { getRootCause, type RootCause } from '../api/reviewApi'
+import { useReviewStore } from '../store/reviewStore'
 
 export default function RootCauseExplorer() {
-  const [issue, setIssue] = useState('Slow database query on login endpoint')
+  const files = useReviewStore((s) => s.files)
+  const [issue, setIssue] = useState('')
   const [analyzing, setAnalyzing] = useState(false)
-  const [result, setResult] = useState<RootCauseResult | null>(null)
+  const [result, setResult] = useState<RootCause | null>(null)
 
   const analyze = () => {
     setAnalyzing(true)
-    setTimeout(() => {
-      setResult({
-        issue: issue,
-        root_cause: "Missing composite database index on (email, status) column causing full table scans during authentication.",
-        affected_files: ["auth_repository.py", "user_service.py"],
-        affected_modules: ["auth", "database"],
-        recommended_fix: "CREATE INDEX idx_user_auth ON users (email, status);"
-      })
-      setAnalyzing(false)
-    }, 1500)
+    setResult(null)
+    getRootCause(files, issue)
+      .then(setResult)
+      .catch(() => undefined) // AnalysisShell shows the error
+      .finally(() => setAnalyzing(false))
   }
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-200 p-4 md:p-8">
+    <div className="text-neutral-200 p-4 md:p-8">
       <div className="max-w-4xl mx-auto space-y-6 md:space-y-8">
         <header className="flex items-center gap-3 md:gap-4 border-b border-neutral-800 pb-4 md:pb-6">
           <div className="p-2 md:p-3 bg-orange-500/10 rounded-lg md:rounded-xl">
@@ -48,11 +38,14 @@ export default function RootCauseExplorer() {
               value={issue}
               onChange={e => setIssue(e.target.value)}
               rows={3}
+              aria-label="Issue"
+              maxLength={2000}
+              placeholder="e.g. Orders are saved without a user when the email is unknown"
               className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 md:px-4 py-2 md:py-3 text-white focus:outline-none focus:border-orange-500/50 focus:ring-1 focus:ring-orange-500/50 transition-all resize-none text-xs md:text-base"
             />
             <button 
               onClick={analyze}
-              disabled={analyzing || !issue}
+              disabled={analyzing || !issue.trim()}
               className="bg-orange-600 hover:bg-orange-500 text-white px-6 md:px-8 py-2 md:py-3 rounded-xl font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-50 self-end text-sm md:text-base"
             >
               <Bug className={`w-4 h-4 md:w-5 md:h-5 ${analyzing ? 'animate-pulse' : ''}`} />

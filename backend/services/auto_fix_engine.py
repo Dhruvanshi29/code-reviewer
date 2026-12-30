@@ -1,54 +1,63 @@
+import difflib
 import json
-from services.groq_config import DEFAULT_GROQ_MODEL, extract_json_payload
+
+from services.groq_config import DEFAULT_GROQ_MODEL, LLMUnavailableError, extract_json_payload
+from services.security_foundation import mask_secrets, unmask_secrets
+
+
+def _diff(before: str, after: str) -> str:
+    return "\n".join(
+        difflib.unified_diff(before.splitlines(), after.splitlines(), "a/file", "b/file", lineterm="")
+    )
+
 
 def get_mock_auto_fix(code: str, issue: dict) -> dict:
-    lines = code.split('\n')
-    line_num = issue.get("line", 1) - 1
-    patch = ""
-    
-    if 0 <= line_num < len(lines):
-        original_line = lines[line_num]
-        suggested_fix = issue.get("suggestion", "# fixed code")
-        lines[line_num] = suggested_fix
-        patch = f"--- a/file.py\n+++ b/file.py\n@@ -{line_num+1},1 +{line_num+1},1 @@\n-{original_line}\n+{suggested_fix}"
-    
+    """Demo mode: annotate the line instead of overwriting working code."""
+    lines = code.split("\n")
+    index = max(0, min(int(issue.get("line") or 1) - 1, len(lines) - 1))
+    indent = lines[index][: len(lines[index]) - len(lines[index].lstrip())]
+    lines.insert(index, f"{indent}# FIX: {issue.get('suggestion', 'review this line')}")
+    fixed = "\n".join(lines)
     return {
-        "fixed_code": "\n".join(lines),
-        "patch": patch,
-        "commit_message": f"fix: resolve {issue.get('problem', 'code issue')}"
+        "fixed_code": fixed,
+        "patch": _diff(code, fixed),
+        "commit_message": f"fix: resolve {issue.get('problem', 'code issue')}",
     }
+
 
 def generate_auto_fix(code: str, issue: dict, use_mock: bool, client=None) -> dict:
     if use_mock or not client:
         return get_mock_auto_fix(code, issue)
-    
-    # Real LLM call for root cause analysis and fix generation
+
+    masked, originals = mask_secrets(code)
     prompt = f"""You are an AI Auto Fix Engine.
-Given this code and issue, generate a fixed version, a unified diff patch, and a commit message.
+Fix the issue below in this code. Change only what the fix needs and return the complete file.
+Keep every __MASKED_n__ marker exactly as it is unless the fix removes that value.
 
 Issue: {json.dumps(issue)}
 Code:
 ```
-{code}
+{masked}
 ```
 
 Return ONLY a valid JSON object:
 {{
-  "fixed_code": "...",
-  "patch": "...",
-  "commit_message": "..."
+  "fixed_code": "<the complete fixed file>",
+  "commit_message": "<one line>"
 }}
 """
-    try:
-        response = client.chat.completions.create(
-            model=DEFAULT_GROQ_MODEL,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.1
-        )
-        content = response.choices[0].message.content or "{}"
-        result = extract_json_payload(content)
-        if not result:
-            return get_mock_auto_fix(code, issue)
-        return result
-    except Exception:
-        return get_mock_auto_fix(code, issue)
+    response = client.chat.completions.create(
+        model=DEFAULT_GROQ_MODEL,
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.1,
+    )
+    result = extract_json_payload(response.choices[0].message.content)
+    fixed = result.get("fixed_code")
+    if not isinstance(fixed, str) or not fixed.strip():
+        raise LLMUnavailableError("The AI did not return a usable fix. Please try again.")
+    fixed = unmask_secrets(fixed, originals)
+    return {
+        "fixed_code": fixed,
+        "patch": _diff(code, fixed),
+        "commit_message": str(result.get("commit_message") or f"fix: {issue.get('problem', 'code issue')}"),
+    }

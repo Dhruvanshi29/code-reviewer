@@ -1,13 +1,15 @@
 import axios from 'axios'
 import type { CodeIssue } from '../store/reviewStore'
 import { supabase } from '../lib/supabase'
+import { getErrorMessage } from '../lib/errors'
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
 const api = axios.create({
   baseURL: API_BASE_URL,
   headers: { 'Content-Type': 'application/json' },
-  timeout: 60000,
+  // Allows for a sleeping server (about a minute) plus the AI's own time.
+  timeout: 180000,
   withCredentials: true,
 })
 
@@ -23,8 +25,9 @@ function readCookie(name: string): string | undefined {
 
 export async function getApiRequestHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = {
+    // The server creates its own request ID. Sending one from here made every
+    // call fail CORS whenever the server was a version behind.
     'Content-Type': 'application/json',
-    'X-Request-ID': globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`,
   }
   try {
     const { data } = await supabase.auth.getSession()
@@ -38,7 +41,7 @@ export async function getApiRequestHeaders(): Promise<Record<string, string>> {
   return headers
 }
 
-// Attach identity, CSRF, and correlation headers consistently.
+// Attach identity and CSRF headers consistently.
 api.interceptors.request.use(async (config) => {
   const headers = await getApiRequestHeaders()
   config.headers = config.headers ?? {}
@@ -66,6 +69,31 @@ api.interceptors.response.use(undefined, async (error) => {
   return Promise.reject(error)
 })
 
+/** Fired when a dashboard request fails, so AnalysisShell can show why. */
+export const API_ERROR_EVENT = 'codespectra:api-error'
+
+type ProjectFiles = Array<{ name: string; content: string }>
+const analysisCache = new WeakMap<ProjectFiles, Map<string, Promise<{ data: never }>>>()
+
+/** POST an analysis once per loaded project. These calls are slow, so moving
+ *  between dashboards reuses the answer until the files change. */
+function analyze(path: string, body: Record<string, unknown>): Promise<{ data: never }> {
+  const files = body.files as ProjectFiles | undefined
+  const key = path + JSON.stringify({ ...body, files: undefined })
+  const cached = files && analysisCache.get(files)?.get(key)
+  if (cached) return cached
+  const request = api.post<never>(path, body).catch((error: unknown) => {
+    if (files) analysisCache.get(files)?.delete(key)
+    window.dispatchEvent(new CustomEvent(API_ERROR_EVENT, { detail: getErrorMessage(error) }))
+    throw error
+  })
+  if (files) {
+    if (!analysisCache.has(files)) analysisCache.set(files, new Map())
+    analysisCache.get(files)?.set(key, request)
+  }
+  return request
+}
+
 export interface ReviewCodeInput {
   code: string
   language: string
@@ -88,44 +116,129 @@ export const applyFix = async (code: string, issue: CodeIssue): Promise<string> 
   return data.fixed_code
 }
 
+export interface ArchitectureAnalysis {
+  weakest_modules: string[]
+  tightly_coupled_files: string[]
+  scalability_risks: string[]
+  maintainability_analysis: string
+  recommendations: string[]
+}
+
+export interface ArchitectureRoadmap {
+  future_plan: string
+  refactoring_roadmap: Array<{ month: string; goal: string }>
+  scalability_roadmap: Array<{ month: string; goal: string }>
+  engineering_roadmap: Array<{ month: string; goal: string }>
+}
+
+export interface TechnicalDebt {
+  maintainability_score: number
+  code_quality_score: number
+  complexity_score: number
+  testability_score: number
+  security_score: number
+  overall_health_score: number
+  top_issues: string[]
+}
+
+export interface DependencyMaps {
+  file_dependencies: Record<string, string[]>
+  module_dependencies: Record<string, string[]>
+  service_dependencies: Record<string, string[]>
+}
+
+export interface DeadCodeItem {
+  file_name: string
+  entity_type: string
+  entity_name: string
+  confidence: number
+  reason: string
+}
+
+export interface ChangeImpact {
+  target_file: string
+  affected_files: string[]
+  affected_endpoints: string[]
+  affected_workflows: string[]
+  blast_radius: string
+}
+
+export interface RootCause {
+  issue: string
+  root_cause: string
+  affected_files: string[]
+  affected_modules: string[]
+  recommended_fix: string
+}
+
+export interface Simulation {
+  scenario: string
+  failure_chain: string[]
+  impact_level: string
+}
+
+export const getArchitecture = async (files: ProjectFiles): Promise<ArchitectureAnalysis> =>
+  (await analyze('/repo/architecture', { files, intelligence: {} })).data
+
+export const getRoadmap = async (files: ProjectFiles): Promise<ArchitectureRoadmap> =>
+  (await analyze('/repo/roadmap', { files, intelligence: {} })).data
+
+export const getTechnicalDebt = async (files: ProjectFiles): Promise<TechnicalDebt> =>
+  (await analyze('/repo/technical-debt', { files, intelligence: {} })).data
+
+export const getDependencyMaps = async (files: ProjectFiles): Promise<DependencyMaps> =>
+  (await analyze('/repo/dependencies', { files })).data
+
+export const getDeadCode = async (files: ProjectFiles): Promise<{ dead_code: DeadCodeItem[] }> =>
+  (await analyze('/repo/dead-code', { files })).data
+
+export const getChangeImpact = async (files: ProjectFiles, target_file: string): Promise<ChangeImpact> =>
+  (await analyze('/repo/change-impact', { files, target_file })).data
+
+export const getRootCause = async (files: ProjectFiles, issue: string): Promise<RootCause> =>
+  (await analyze('/repo/root-cause', { files, issue })).data
+
+export const simulateFailure = async (files: ProjectFiles, scenario: string): Promise<Simulation> =>
+  (await analyze('/repo/simulate', { files, scenario, traversal_data: {} })).data
+
 // V2 Engine Endpoints
 export const getRepositoryMemory = async (repository_url: string, files: Array<{ name: string; content: string }>) => {
-  const { data } = await api.post('/repo/v2/memory', { repository_url, files })
+  const { data } = await analyze('/repo/v2/memory', { repository_url, files })
   return data
 }
 
 export const getEngineeringTimeline = async (repository_url: string) => {
-  const { data } = await api.post('/repo/v2/timeline', { repository_url })
+  const { data } = await analyze('/repo/v2/timeline', { repository_url })
   return data
 }
 
 export const getBugPrediction = async (files: Array<{ name: string; content: string }>) => {
-  const { data } = await api.post('/repo/v2/bug-prediction', { files })
+  const { data } = await analyze('/repo/v2/bug-prediction', { files })
   return data
 }
 
 export const getRiskHeatmap = async (files: Array<{ name: string; content: string }>) => {
-  const { data } = await api.post('/repo/v2/risk-heatmap', { files })
+  const { data } = await analyze('/repo/v2/risk-heatmap', { files })
   return data
 }
 
 export const getOnboardingPlan = async (files: Array<{ name: string; content: string }>) => {
-  const { data } = await api.post('/repo/v2/onboarding', { files })
+  const { data } = await analyze('/repo/v2/onboarding', { files })
   return data
 }
 
 export const getMigrationPlan = async (migration_goal: string, files: Array<{ name: string; content: string }>) => {
-  const { data } = await api.post('/repo/v2/migration-planner', { migration_goal, files })
+  const { data } = await analyze('/repo/v2/migration-planner', { migration_goal, files })
   return data
 }
 
 export const getEngineeringCost = async (files: Array<{ name: string; content: string }>) => {
-  const { data } = await api.post('/repo/v2/engineering-cost', { files })
+  const { data } = await analyze('/repo/v2/engineering-cost', { files })
   return data
 }
 
 export const getRepositoryHealth = async (files: Array<{ name: string; content: string }>) => {
-  const { data } = await api.post('/repo/health', { files, traversal_data: {} })
+  const { data } = await analyze('/repo/health', { files, traversal_data: {} })
   return data
 }
 
@@ -359,37 +472,37 @@ export interface AutoRemediationData {
 
 // Bug Intelligence Engine Endpoints
 export const getBugIntelligence = async (files: Array<{ name: string; content: string }>): Promise<BugIntelligenceData> => {
-  const { data } = await api.post('/repo/bug-intelligence', { files })
+  const { data } = await analyze('/repo/bug-intelligence', { files })
   return data
 }
 
 export const scanRepository = async (files: Array<{ name: string; content: string }>): Promise<RepositoryScanData> => {
-  const { data } = await api.post('/repo/scan', { files })
+  const { data } = await analyze('/repo/scan', { files })
   return data
 }
 
 export const analyzeFailurePropagation = async (files: Array<{ name: string; content: string }>, traversalData: Record<string, unknown>): Promise<FailurePropagationData> => {
-  const { data } = await api.post('/repo/failure-propagation', { files, traversal_data: traversalData })
+  const { data } = await analyze('/repo/failure-propagation', { files, traversal_data: traversalData })
   return data
 }
 
 export const analyzeCrossFileBugs = async (files: Array<{ name: string; content: string }>, traversalData: Record<string, unknown>): Promise<CrossFileBugsData> => {
-  const { data } = await api.post('/repo/cross-file-bugs', { files, traversal_data: traversalData })
+  const { data } = await analyze('/repo/cross-file-bugs', { files, traversal_data: traversalData })
   return data
 }
 
 export const analyzeTrends = async (scanHistory: Array<Record<string, unknown>>): Promise<TrendAnalysisData> => {
-  const { data } = await api.post('/repo/trend-analysis', { scan_history: scanHistory })
+  const { data } = await analyze('/repo/trend-analysis', { scan_history: scanHistory })
   return data
 }
 
 export const aggregateByTeam = async (files: Array<{ name: string; content: string }>, teamMapping: Record<string, string>): Promise<TeamAggregationData> => {
-  const { data } = await api.post('/repo/team-aggregation', { files, team_mapping: teamMapping })
+  const { data } = await analyze('/repo/team-aggregation', { files, team_mapping: teamMapping })
   return data
 }
 
 export const getAutoRemediation = async (files: Array<{ name: string; content: string }>, issues: Array<Record<string, unknown>>): Promise<AutoRemediationData> => {
-  const { data } = await api.post('/repo/auto-remediation', { files, issues })
+  const { data } = await analyze('/repo/auto-remediation', { files, issues })
   return data
 }
 

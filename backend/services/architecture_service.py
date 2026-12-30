@@ -1,5 +1,6 @@
 import json
-from services.groq_config import DEFAULT_GROQ_MODEL, extract_json_payload
+from services.groq_config import DEFAULT_GROQ_MODEL, LLMUnavailableError, extract_json_payload
+from services.repo_context import repository_context
 
 def get_mock_architecture_analysis() -> dict:
     return {
@@ -33,9 +34,11 @@ def analyze_architecture(files: list, intelligence: dict, use_mock: bool, client
     
     # Real LLM call for architecture analysis
     prompt = f"""You are an AI Software Architect.
-Analyze the following repository intelligence and generate an architecture analysis.
+Analyze the following repository and generate an architecture analysis. Refer only to files and modules that appear below.
 
 Intelligence: {json.dumps(intelligence)}
+
+{repository_context(files)}
 
 Return ONLY a valid JSON object:
 {{
@@ -46,19 +49,16 @@ Return ONLY a valid JSON object:
   "recommendations": ["rec1", "rec2"]
 }}
 """
-    try:
-        response = client.chat.completions.create(
-            model=DEFAULT_GROQ_MODEL,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.2
-        )
-        content = response.choices[0].message.content or "{}"
-        result = extract_json_payload(content)
-        if not result:
-            return get_mock_architecture_analysis()
-        return result
-    except Exception:
-        return get_mock_architecture_analysis()
+    response = client.chat.completions.create(
+        model=DEFAULT_GROQ_MODEL,
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.2
+    )
+    content = response.choices[0].message.content or "{}"
+    result = extract_json_payload(content)
+    if not result:
+        raise LLMUnavailableError("The AI returned an unreadable response. Please try again.")
+    return result
 
 def generate_roadmap(files: list, intelligence: dict, use_mock: bool, client=None) -> dict:
     if use_mock or not client:
@@ -66,9 +66,11 @@ def generate_roadmap(files: list, intelligence: dict, use_mock: bool, client=Non
     
     # Real LLM call for roadmap generation
     prompt = f"""You are an AI Tech Lead.
-Create a strategic 6-month engineering roadmap based on the repository intelligence.
+Create a strategic 6-month engineering roadmap for the repository below.
 
 Intelligence: {json.dumps(intelligence)}
+
+{repository_context(files)}
 
 Return ONLY a valid JSON object:
 {{
@@ -78,16 +80,13 @@ Return ONLY a valid JSON object:
   "engineering_roadmap": [{{"month": "Month 5", "goal": "..."}}]
 }}
 """
-    try:
-        response = client.chat.completions.create(
-            model=DEFAULT_GROQ_MODEL,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.2
-        )
-        content = response.choices[0].message.content or "{}"
-        result = extract_json_payload(content)
-        if not result:
-            return get_mock_architecture_roadmap()
-        return result
-    except Exception:
-        return get_mock_architecture_roadmap()
+    response = client.chat.completions.create(
+        model=DEFAULT_GROQ_MODEL,
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.2
+    )
+    content = response.choices[0].message.content or "{}"
+    result = extract_json_payload(content)
+    if not result:
+        raise LLMUnavailableError("The AI returned an unreadable response. Please try again.")
+    return result

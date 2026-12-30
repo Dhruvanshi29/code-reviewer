@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, GitBranch as Github, Loader2 } from 'lucide-react'
 import { useReviewStore } from '../store/reviewStore'
+import { importFromGitHub } from '../lib/githubImport'
+import { mergeFiles } from '../lib/sourceFiles'
+import { useToast } from '../lib/toastContext'
 import { useFocusTrap } from '../hooks/useFocusTrap'
 
 interface GitHubImportModalProps {
@@ -15,7 +18,8 @@ export default function GitHubImportModal({ isOpen, onClose }: GitHubImportModal
   const [error, setError] = useState<string | null>(null)
   const modalRef = useFocusTrap<HTMLDivElement>(isOpen, onClose)
 
-  const { setCode, setLanguage } = useReviewStore()
+  const { files, setFiles, openFile } = useReviewStore()
+  const { toast } = useToast()
 
   const handleImport = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -23,30 +27,17 @@ export default function GitHubImportModal({ isOpen, onClose }: GitHubImportModal
     setError(null)
 
     try {
-      // Convert standard github url to raw.githubusercontent.com
-      // Example: https://github.com/user/repo/blob/main/src/App.tsx
-      // To: https://raw.githubusercontent.com/user/repo/main/src/App.tsx
-      
-      let fetchUrl = url.trim()
-      if (fetchUrl.includes('github.com') && fetchUrl.includes('/blob/')) {
-        fetchUrl = fetchUrl.replace('github.com', 'raw.githubusercontent.com').replace('/blob/', '/')
-      } else if (!fetchUrl.includes('raw.githubusercontent.com')) {
-         throw new Error("Please provide a valid file URL from GitHub (e.g. ending with /blob/main/...) or a raw.githubusercontent.com URL.")
-      }
-
-      const res = await fetch(fetchUrl)
-      if (!res.ok) throw new Error("Failed to fetch file. Make sure the repository is public.")
-      
-      const content = await res.text()
-      
-      // Attempt to set language from extension
-      const ext = fetchUrl.split('.').pop()?.toLowerCase()
-      if (ext === 'py') setLanguage('python')
-      else if (['js', 'jsx', 'mjs'].includes(ext || '')) setLanguage('javascript')
-      else if (['ts', 'tsx'].includes(ext || '')) setLanguage('typescript')
-      else if (ext === 'java') setLanguage('java')
-      
-      setCode(content)
+      const { files: imported, omitted } = await importFromGitHub(url)
+      const { files: merged, accepted, skipped } = mergeFiles(files, imported)
+      if (!accepted.length) throw new Error('These files exceed the 2 MB project limit.')
+      setFiles(merged)
+      openFile(accepted[0].name)
+      const left = omitted + skipped
+      toast({
+        variant: left ? 'warning' : 'success',
+        title: `Imported ${accepted.length} ${accepted.length === 1 ? 'file' : 'files'}`,
+        message: left ? `${left} more were left out to stay within the import limit.` : 'Ready to review.',
+      })
       onClose()
       setUrl('')
     } catch (err: unknown) {
@@ -76,6 +67,7 @@ export default function GitHubImportModal({ isOpen, onClose }: GitHubImportModal
           >
             <button
               onClick={onClose}
+              aria-label="Close"
               className="absolute top-4 right-4 text-gray-400 hover:text-white transition-colors"
             >
               <X size={20} />
@@ -96,15 +88,18 @@ export default function GitHubImportModal({ isOpen, onClose }: GitHubImportModal
 
             <form onSubmit={handleImport} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1.5">File URL</label>
+                <label htmlFor="github-url" className="block text-sm font-medium text-gray-300 mb-1.5">Repository or file link</label>
                 <input
-                  type="url"
+                  id="github-url"
+                  type="text"
+                  inputMode="url"
                   required
                   value={url}
                   onChange={e => setUrl(e.target.value)}
                   className="w-full bg-gray-900 border border-gray-800 text-white rounded-xl px-4 py-2.5 focus:outline-none focus:border-primary-500 transition-colors"
-                  placeholder="https://github.com/user/repo/blob/main/file.ts"
+                  placeholder="https://github.com/user/repo"
                 />
+                <p className="mt-2 text-xs text-gray-400">Public repositories only. Whole repositories import up to 80 source files.</p>
               </div>
 
               <div className="flex justify-end gap-3 mt-6">
@@ -121,7 +116,7 @@ export default function GitHubImportModal({ isOpen, onClose }: GitHubImportModal
                   className="bg-primary-600 hover:bg-primary-500 text-white font-semibold px-6 py-2 rounded-xl transition-colors flex items-center gap-2 disabled:opacity-70"
                 >
                   {loading && <Loader2 size={16} className="animate-spin" />}
-                  Fetch Code
+                  {loading ? 'Importing…' : 'Import'}
                 </button>
               </div>
             </form>

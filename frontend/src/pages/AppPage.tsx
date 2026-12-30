@@ -1,4 +1,5 @@
 import { useEffect, useCallback, useState, useRef } from 'react'
+import axios from 'axios'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import Editor, { DiffEditor, type OnMount } from '@monaco-editor/react'
@@ -6,12 +7,12 @@ import type * as Monaco from 'monaco-editor'
 import JSZip from 'jszip'
 import {
   Code2, Play, RefreshCw, ArrowLeft, Columns,
-  ChevronDown, AlertCircle, History,
-  Upload, LogIn, LogOut, MessageSquare, ListTodo, Settings, GitBranch, FolderOpen, FileArchive, LayoutGrid
+  ChevronDown, AlertCircle, History, FileCode, Info,
+  Upload, LogIn, LogOut, MessageSquare, ListTodo, Settings, GitBranch, FolderOpen, FileArchive
 } from 'lucide-react'
 
 import { useReviewStore } from '../store/reviewStore'
-import { supabase } from '../lib/supabase'
+import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import ScoreCards from '../components/ScoreCards'
 import IssuesList from '../components/IssuesList'
 import ExportButtons from '../components/ExportButtons'
@@ -21,53 +22,29 @@ import AuthModal from '../components/AuthModal'
 import GitHubImportModal from '../components/GitHubImportModal'
 import FileExplorer from '../components/FileExplorer'
 import ChatPanel from '../components/ChatPanel'
+import BackendStatus from '../components/BackendStatus'
+import SuiteMenu from '../components/SuiteMenu'
 import { reviewCode } from '../api/reviewApi'
+import { useDismiss } from '../hooks/useDismiss'
+import { getErrorMessage } from '../lib/errors'
+import { AUTO_LANGUAGE, LANGUAGES, monacoLanguage } from '../lib/languages'
+import { MAX_UPLOAD_BYTES, byteLength, mergeFiles, normalizeUploadPath } from '../lib/sourceFiles'
 import { parseReviewResponse, ReviewValidationError } from '../lib/schemas'
 import { useToast } from '../lib/toastContext'
 import { configureMonaco } from '../lib/monacoSetup'
 
 configureMonaco()
 
-const LANGUAGES = [
-  { value: 'python', label: 'Python', monacoLang: 'python', ext: ['.py'] },
-  { value: 'javascript', label: 'JavaScript', monacoLang: 'javascript', ext: ['.js', '.jsx', '.mjs'] },
-  { value: 'typescript', label: 'TypeScript', monacoLang: 'typescript', ext: ['.ts', '.tsx'] },
-  { value: 'java', label: 'Java', monacoLang: 'java', ext: ['.java'] },
-]
-
-const MAX_UPLOAD_FILES = 200
-const MAX_UPLOAD_BYTES = 2_000_000
-const SOURCE_EXTENSIONS = ['.py', '.js', '.ts', '.tsx', '.jsx', '.mjs', '.java', '.go', '.rs', '.cpp', '.c', '.h', '.hpp', '.cs', '.rb', '.php', '.swift', '.kt', '.md', '.txt', '.json', '.yaml', '.yml', '.toml', '.sh', '.css', '.html']
-const SENSITIVE_PATH = /(^|\/)(?:\.env(?:\.|$)|id_rsa(?:\.pub)?$|credentials(?:\.json)?$|secrets?\.(?:json|ya?ml)$|[^/]+\.(?:pem|key|p12|pfx)$)/i
-
 type UploadEntry = { name: string; content: string }
-
-function normalizeUploadPath(path: string): string | null {
-  const normalized = path.replace(/\\/g, '/').replace(/^\/+/, '')
-  if (!normalized || normalized.split('/').includes('..')) return null
-  if (/(^|\/)(?:node_modules|\.git|dist|build|coverage)(\/|$)/i.test(normalized)) return null
-  if (SENSITIVE_PATH.test(normalized)) return null
-  if (!SOURCE_EXTENSIONS.some((ext) => normalized.toLowerCase().endsWith(ext))) return null
-  return normalized
-}
-
-function byteLength(value: string): number {
-  return new TextEncoder().encode(value).byteLength
-}
-
-function getLangFromExt(filename: string) {
-  const lower = filename.toLowerCase()
-  return LANGUAGES.find(l => l.ext.some(e => lower.endsWith(e))) || LANGUAGES[0]
-}
 
 export default function AppPage() {
   const navigate = useNavigate()
   const { toast } = useToast()
   const {
     code, language, review, isLoading, fixedCode, showComparison, error,
-    showHistory, user, files, customInstructions,
+    showHistory, user, files, activeFile, customInstructions,
     setCode, setLanguage, setReview, setLoading, setShowComparison, setError, reset,
-    toggleHistory, addToHistory, setHighlightLine, setUser, setFiles, setCustomInstructions, setFixedCode
+    toggleHistory, addToHistory, setHighlightLine, setUser, setFiles, openFile, setCustomInstructions, setFixedCode
   } = useReviewStore()
 
   const [isDragging, setIsDragging] = useState(false)
@@ -77,11 +54,13 @@ export default function AppPage() {
   const [isGithubOpen, setIsGithubOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<'analysis' | 'chat'>('analysis')
   const [showSettings, setShowSettings] = useState(false)
+  // Phones show one panel at a time.
+  const [mobileView, setMobileView] = useState<'code' | 'results'>('code')
 
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null)
   const monacoRef = useRef<typeof Monaco | null>(null)
 
-  const monacoLang = LANGUAGES.find(l => l.value === language)?.monacoLang || 'python'
+  const monacoLang = monacoLanguage(language === AUTO_LANGUAGE && review ? review.language : language)
 
   // Supabase Auth Listener
   useEffect(() => {
@@ -109,41 +88,26 @@ export default function AppPage() {
   }
 
   const acceptUploads = (incoming: UploadEntry[]) => {
-    const merged = new Map(files.map((file) => [file.name, file]))
-    let totalBytes = files.reduce((total, file) => total + byteLength(file.content), 0)
-    let skipped = 0
-
-    for (const file of incoming) {
-      const previous = merged.get(file.name)
-      const nextTotal = totalBytes - (previous ? byteLength(previous.content) : 0) + byteLength(file.content)
-      if ((!previous && merged.size >= MAX_UPLOAD_FILES) || nextTotal > MAX_UPLOAD_BYTES) {
-        skipped += 1
-        continue
-      }
-      merged.set(file.name, file)
-      totalBytes = nextTotal
-    }
-
-    const accepted = incoming.filter((file) => merged.get(file.name) === file)
+    const { files: merged, accepted, skipped } = mergeFiles(files, incoming)
     if (accepted.length === 0) {
       setError('No supported source files were imported. Secret, generated, binary, or oversized files are skipped.')
+      setMobileView('results')
       return
     }
-
-    setFiles([...merged.values()])
-    setCode(accepted[0].content)
-    setLanguage(getLangFromExt(accepted[0].name).value)
-    reset()
+    setFiles(merged)
+    openFile(accepted[0].name)
     if (skipped > 0) {
       toast({ variant: 'warning', title: 'Some files were skipped', message: `${skipped} files exceeded the safe upload limits.` })
     }
   }
 
   // Highlight line
-  const handleIssueClick = useCallback((lineNumber: number) => {
+  const handleIssueClick = useCallback((requestedLine: number) => {
     const editor = editorRef.current
     const monaco = monacoRef.current
     if (!editor || !monaco) return
+    const lineNumber = Math.min(requestedLine, editor.getModel()?.getLineCount() ?? requestedLine)
+    setMobileView('code')
 
     setHighlightLine(lineNumber)
     const newDecorations = editor.deltaDecorations(decorations, [
@@ -173,6 +137,7 @@ export default function AppPage() {
       setDecorations([])
     }
     setActiveTab('analysis')
+    setMobileView('results')
 
     // Abort any in-flight review before starting a new one
     reviewControllerRef.current?.abort()
@@ -184,7 +149,8 @@ export default function AppPage() {
         {
           code,
           language,
-          files,
+          // The open file is already sent as `code`.
+          files: files.filter((f) => f.name !== activeFile),
           custom_instructions: customInstructions,
         },
         controller.signal,
@@ -202,17 +168,19 @@ export default function AppPage() {
         review: result,
       })
       toast({
-        variant: 'success',
-        title: 'Review complete',
-        message: `Overall score: ${result.overall_score}/10 · ${result.issues.length} issues found`,
+        variant: result.engine === 'static' ? 'warning' : 'success',
+        title: result.engine === 'static' ? 'Basic checks only' : 'Review complete',
+        message: result.engine === 'static'
+          ? 'The AI model is unavailable right now, so only pattern checks ran.'
+          : `Overall score: ${result.overall_score}/10 · ${result.issues.length} issues found`,
       })
     } catch (err: unknown) {
-      if (err instanceof DOMException && err.name === 'AbortError') return
+      if (axios.isCancel(err)) return
       if (err instanceof ReviewValidationError) {
         setError('Backend returned an unexpected response shape. Please retry.')
         toast({ variant: 'error', title: 'Invalid response', message: 'The backend returned a malformed review.' })
       } else {
-        const msg = err instanceof Error ? err.message : 'An unknown error occurred'
+        const msg = getErrorMessage(err)
         setError(msg)
         toast({ variant: 'error', title: 'Review failed', message: msg })
       }
@@ -220,7 +188,7 @@ export default function AppPage() {
       if (reviewControllerRef.current === controller) reviewControllerRef.current = null
       setLoading(false)
     }
-  }, [code, language, files, customInstructions, isLoading, decorations, setLoading, setError, setReview, reset, addToHistory, toast])
+  }, [code, language, files, activeFile, customInstructions, isLoading, decorations, setLoading, setError, setReview, reset, addToHistory, toast])
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -254,14 +222,13 @@ export default function AppPage() {
           }
         }
       }
-      if (uploadedFiles.length > 0) {
-        acceptUploads(uploadedFiles)
-      }
+      acceptUploads(uploadedFiles)
     }
   }
 
   const [showUploadMenu, setShowUploadMenu] = useState(false)
-  const [showSuiteMenu, setShowSuiteMenu] = useState(false)
+  const closeUploadMenu = useCallback(() => setShowUploadMenu(false), [])
+  const uploadMenuRef = useDismiss<HTMLDivElement>(showUploadMenu, closeUploadMenu)
 
   const handleZipUpload = async (file: File) => {
     try {
@@ -274,9 +241,7 @@ export default function AppPage() {
           if (byteLength(content) <= MAX_UPLOAD_BYTES) uploadedFiles.push({ name: safeName, content })
         }
       }
-      if (uploadedFiles.length > 0) {
-        acceptUploads(uploadedFiles)
-      }
+      acceptUploads(uploadedFiles)
     } catch {
       setError('Failed to read zip file.')
     }
@@ -296,9 +261,7 @@ export default function AppPage() {
         uploadedFiles.push({ name, content })
       } catch { /* skip binary files */ }
     }
-    if (uploadedFiles.length > 0) {
-      acceptUploads(uploadedFiles)
-    }
+    acceptUploads(uploadedFiles)
     e.target.value = ''
     setShowUploadMenu(false)
   }
@@ -315,8 +278,8 @@ export default function AppPage() {
       <GitHubImportModal isOpen={isGithubOpen} onClose={() => setIsGithubOpen(false)} />
 
       {/* ══════════ TOP BAR ══════════ */}
-      <div className="navbar-glass flex-shrink-0 px-3 md:px-4 py-2 md:py-3 flex items-center gap-2 md:gap-3 z-40 border-b border-white/8 overflow-x-auto">
-        <button onClick={() => navigate('/')} className="p-1.5 md:p-2 rounded-lg transition-colors hover:bg-white/5 text-gray-400 hover:text-white">
+      <div className="navbar-glass flex-shrink-0 px-3 md:px-4 py-2 md:py-3 relative flex flex-wrap items-center gap-2 md:gap-3 z-40 border-b border-white/8">
+        <button onClick={() => navigate('/')} aria-label="Home" className="p-1.5 md:p-2 rounded-lg transition-colors hover:bg-white/5 text-gray-400 hover:text-white">
           <ArrowLeft size={16} />
         </button>
 
@@ -332,19 +295,20 @@ export default function AppPage() {
         <div className="h-4 w-px mx-1 hidden sm:block bg-white/10" />
 
         <div className="relative flex-shrink-0">
-          <select value={language} onChange={e => setLanguage(e.target.value)} className="appearance-none pl-2 pr-6 py-1 text-xs font-semibold rounded-lg border cursor-pointer focus:outline-none bg-white/5 border-white/10 text-gray-200 hover:bg-white/8 transition-colors">
-            {LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}
+          <select aria-label="Language" value={language} onChange={e => setLanguage(e.target.value)} className="appearance-none pl-2 pr-6 py-1 text-xs font-semibold rounded-lg border cursor-pointer focus:outline-none bg-white/5 border-white/10 text-gray-200 hover:bg-white/8 transition-colors">
+            <option value={AUTO_LANGUAGE} className="bg-[#0d0a1f]">Auto-detect</option>
+            {LANGUAGES.map(l => <option className="bg-[#0d0a1f]" key={l.value} value={l.value}>{l.label}</option>)}
           </select>
           <ChevronDown size={10} className="absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-500" />
         </div>
 
-        <button onClick={() => setIsGithubOpen(true)} className="text-xs font-medium px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 text-gray-400 hover:text-white hover:bg-white/5">
+        <button onClick={() => setIsGithubOpen(true)} aria-label="Import from GitHub" className="text-xs font-medium px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 text-gray-400 hover:text-white hover:bg-white/5">
           <GitBranch size={12} /> <span className="hidden sm:inline">Import</span>
         </button>
 
         {/* Upload Menu */}
-        <div className="relative flex-shrink-0">
-          <button onClick={() => setShowUploadMenu(!showUploadMenu)} className="text-xs font-medium px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 text-gray-400 hover:text-white hover:bg-white/5">
+        <div ref={uploadMenuRef} className="relative flex-shrink-0">
+          <button onClick={() => setShowUploadMenu(!showUploadMenu)} aria-label="Upload" aria-expanded={showUploadMenu} className="text-xs font-medium px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 text-gray-400 hover:text-white hover:bg-white/5">
             <Upload size={12} /> <span className="hidden sm:inline">Upload</span> <ChevronDown size={10} />
           </button>
           <AnimatePresence>
@@ -353,7 +317,7 @@ export default function AppPage() {
                 initial={{ opacity: 0, y: -8, scale: 0.95 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -8, scale: 0.95 }}
-                className="absolute top-full left-0 mt-1 glass-strong rounded-xl border border-white/10 overflow-hidden z-50 min-w-[160px]"
+                className="absolute top-full left-0 mt-1 bg-[#0d0a1f] rounded-xl border border-white/15 overflow-hidden z-50 min-w-[160px] shadow-2xl"
               >
                 <label className="flex items-center gap-2.5 px-4 py-2.5 text-xs text-gray-300 hover:bg-white/5 cursor-pointer transition-colors">
                   <FolderOpen size={13} className="text-indigo-400" />
@@ -373,70 +337,12 @@ export default function AppPage() {
           </AnimatePresence>
         </div>
 
-        {/* Platform Suite Dropdown */}
-        <div className="relative flex-shrink-0">
-          <button onClick={() => setShowSuiteMenu(!showSuiteMenu)} className="text-xs font-medium px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 text-indigo-300 hover:text-white bg-indigo-500/10 border border-indigo-500/20 hover:bg-indigo-500/20">
-            <LayoutGrid size={12} className="text-indigo-400" /> <span className="hidden sm:inline">Platform Suite</span> <ChevronDown size={10} />
-          </button>
-          <AnimatePresence>
-            {showSuiteMenu && (
-              <motion.div
-                initial={{ opacity: 0, y: -8, scale: 0.95 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.95 }}
-                className="absolute top-full left-0 mt-1 glass-strong rounded-2xl border border-white/15 overflow-hidden z-50 w-72 shadow-2xl p-2 bg-[#0d0a1f]/95 backdrop-blur-xl"
-              >
-                <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-indigo-400">Intelligence & Bug Engine</div>
-                <button onClick={() => { navigate('/bug-intelligence'); setShowSuiteMenu(false) }} className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-gray-200 hover:bg-indigo-500/15 hover:text-white flex items-center justify-between transition-colors">
-                  <span>Bug Intelligence Hub</span>
-                  <span className="text-[10px] text-indigo-400 font-mono">/bug-intel</span>
-                </button>
-                <button onClick={() => { navigate('/auto-remediation'); setShowSuiteMenu(false) }} className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-gray-200 hover:bg-indigo-500/15 hover:text-white flex items-center justify-between transition-colors">
-                  <span>Auto-Remediation Engine</span>
-                  <span className="text-[10px] text-emerald-400 font-mono">/remediation</span>
-                </button>
-                <button onClick={() => { navigate('/architecture'); setShowSuiteMenu(false) }} className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-gray-200 hover:bg-indigo-500/15 hover:text-white flex items-center justify-between transition-colors">
-                  <span>Architecture & Modules</span>
-                  <span className="text-[10px] text-purple-400 font-mono">/architecture</span>
-                </button>
-
-                <div className="my-1 border-t border-white/10" />
-                <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-400">Operations & Trends</div>
-                <button onClick={() => { navigate('/trend-analysis'); setShowSuiteMenu(false) }} className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-gray-200 hover:bg-amber-500/15 hover:text-white flex items-center justify-between transition-colors">
-                  <span>Trend Analysis</span>
-                  <span className="text-[10px] text-amber-400 font-mono">/trends</span>
-                </button>
-                <button onClick={() => { navigate('/team-aggregation'); setShowSuiteMenu(false) }} className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-gray-200 hover:bg-amber-500/15 hover:text-white flex items-center justify-between transition-colors">
-                  <span>Team Risk Aggregation</span>
-                  <span className="text-[10px] text-blue-400 font-mono">/teams</span>
-                </button>
-                <button onClick={() => { navigate('/executive-v2'); setShowSuiteMenu(false) }} className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-gray-200 hover:bg-amber-500/15 hover:text-white flex items-center justify-between transition-colors">
-                  <span>Executive Engineering Center</span>
-                  <span className="text-[10px] text-emerald-400 font-mono">/executive</span>
-                </button>
-
-                <div className="my-1 border-t border-white/10" />
-                <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-rose-400">Security & Knowledge</div>
-                <button onClick={() => { navigate('/security-center'); setShowSuiteMenu(false) }} className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-gray-200 hover:bg-rose-500/15 hover:text-white flex items-center justify-between transition-colors">
-                  <span>Security Command Center</span>
-                  <span className="text-[10px] text-rose-400 font-mono">/security</span>
-                </button>
-                <button onClick={() => { navigate('/knowledge-graph'); setShowSuiteMenu(false) }} className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-gray-200 hover:bg-rose-500/15 hover:text-white flex items-center justify-between transition-colors">
-                  <span>Knowledge Graph</span>
-                  <span className="text-[10px] text-cyan-400 font-mono">/graph</span>
-                </button>
-                <button onClick={() => { navigate('/repo-search'); setShowSuiteMenu(false) }} className="w-full text-left px-3 py-1.5 rounded-lg text-xs text-gray-200 hover:bg-rose-500/15 hover:text-white flex items-center justify-between transition-colors">
-                  <span>Semantic Code Search</span>
-                  <span className="text-[10px] text-violet-400 font-mono">/search</span>
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+        <SuiteMenu />
 
         <div className="ml-auto flex items-center gap-1.5 md:gap-2 flex-shrink-0">
-          {user ? (
-            <button onClick={() => supabase.auth.signOut()} title="Sign Out" className="p-1.5 rounded-lg transition-colors text-emerald-400 hover:bg-white/5">
+          <BackendStatus />
+          {!isSupabaseConfigured ? null : user ? (
+            <button onClick={() => supabase.auth.signOut()} title="Sign Out" aria-label="Sign out" className="p-1.5 rounded-lg transition-colors text-emerald-400 hover:bg-white/5">
               <LogOut size={14} />
             </button>
           ) : (
@@ -445,7 +351,7 @@ export default function AppPage() {
             </button>
           )}
 
-          <button onClick={toggleHistory} className={`flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-all ${showHistory ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'text-gray-400 hover:bg-white/5'}`}>
+          <button onClick={toggleHistory} aria-label="History" className={`flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-all ${showHistory ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'text-gray-400 hover:bg-white/5'}`}>
             <History size={12} /> <span className="hidden sm:inline">History</span>
           </button>
 
@@ -464,16 +370,30 @@ export default function AppPage() {
       </div>
 
       {/* ══════════ MAIN LAYOUT ══════════ */}
-      <div className="flex-1 flex overflow-hidden w-full">
-        
-        {/* Left Sidebar: Multi-file Explorer */}
-        <div className="hidden md:block w-48 flex-shrink-0 border-r flex flex-col border-white/8 bg-[#0a0818]">
-          <FileExplorer />
-        </div>
+      <div className="flex border-b border-white/8 bg-[#0a0818] md:hidden" role="tablist" aria-label="Panel">
+        {([['code', 'Code'], ['results', 'Results']] as const).map(([view, label]) => (
+          <button
+            key={view}
+            role="tab"
+            aria-selected={mobileView === view}
+            onClick={() => setMobileView(view)}
+            className={`flex-1 py-3 text-xs font-semibold transition-colors ${mobileView === view ? 'border-b-2 border-indigo-500 text-indigo-300' : textMuted}`}
+          >
+            {label}{view === 'results' && review ? ` (${review.issues.length})` : ''}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden w-full">
+        {files.length > 1 && (
+          <div className={`${mobileView === 'code' ? 'block' : 'hidden'} md:block flex-shrink-0 bg-[#0a0818]`}>
+            <FileExplorer />
+          </div>
+        )}
 
         {/* Center: Editor area */}
         <div 
-          className={`flex-1 flex flex-col relative border-r ${panelBorderClass}`}
+          className={`${mobileView === 'code' ? 'flex' : 'hidden'} md:flex flex-1 min-h-0 min-w-0 flex-col relative border-r ${panelBorderClass}`}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
@@ -491,19 +411,20 @@ export default function AppPage() {
           </AnimatePresence>
 
           <div className={`px-4 py-2 border-b ${panelHeaderClass} flex items-center justify-between`}>
-             <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-gray-400">
-                  {showComparison ? 'Diff View: Original vs Fixed' : 'Source Code'}
+             <div className="flex min-w-0 items-center gap-2">
+                <FileCode size={12} className="flex-shrink-0 text-gray-500" aria-hidden="true" />
+                <span className="truncate text-xs font-semibold text-gray-400">
+                  {showComparison ? 'Original vs fixed' : (activeFile ?? 'Source code')}
                 </span>
              </div>
              {!showComparison && (
-               <button onClick={() => { setCode(''); setFiles([]); reset() }} className="text-xs text-gray-600 hover:text-red-400 transition-colors">
-                 Clear All
+               <button onClick={() => { setFiles([]); setCode(''); reset() }} className="flex-shrink-0 text-xs text-gray-400 hover:text-red-400 transition-colors">
+                 Clear all
                </button>
              )}
           </div>
 
-          <div className="flex-1">
+          <div className="flex-1 min-h-0">
             {showComparison && fixedCode ? (
               <DiffEditor height="100%" language={monacoLang} original={code} modified={fixedCode} theme="vs-dark"
                 options={{ readOnly: true, minimap: { enabled: false }, fontFamily: '"JetBrains Mono", monospace', fontSize: 13, renderSideBySide: true, ignoreTrimWhitespace: false }}
@@ -516,19 +437,25 @@ export default function AppPage() {
           </div>
           
           {showComparison && fixedCode && (
-            <div className="absolute bottom-6 right-6 z-10">
+            <div className="absolute bottom-6 right-6 z-10 flex gap-3">
+              <button
+                onClick={() => { setShowComparison(false); setFixedCode(null) }}
+                className="rounded-xl border border-white/15 bg-[#0d0a1f] px-5 py-3 font-semibold text-gray-200 hover:bg-[#1a1535]"
+              >
+                Discard
+              </button>
               <button 
                 onClick={() => { setCode(fixedCode); setShowComparison(false); setFixedCode(null) }}
                 className="bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 px-6 py-3 rounded-xl font-bold flex items-center gap-2 transition-all hover:scale-105"
               >
-                Accept Fixes
+                Accept fix
               </button>
             </div>
           )}
         </div>
 
         {/* Right Sidebar: AI Panel */}
-        <div className="w-full md:w-[400px] flex-shrink-0 flex flex-col overflow-hidden bg-[#0a0818]">
+        <div className={`${mobileView === 'results' ? 'flex' : 'hidden'} md:flex w-full md:w-[400px] flex-1 md:flex-none min-h-0 flex-col overflow-hidden bg-[#0a0818]`}>
           <div className={`flex border-b ${panelBorderClass}`}>
             <button 
               onClick={() => setActiveTab('analysis')}
@@ -587,7 +514,7 @@ export default function AppPage() {
                       <Play size={22} className="text-indigo-400" />
                     </div>
                     <p className="font-bold text-gray-300 mb-2">Ready to Review</p>
-                    <p className="text-xs text-gray-600 leading-relaxed">
+                    <p className="text-xs text-gray-400 leading-relaxed">
                       Write code, upload files/ZIP/folder, or import from GitHub. Press Ctrl+Enter to analyze.
                     </p>
                   </div>
@@ -595,12 +522,20 @@ export default function AppPage() {
 
                 {review && !isLoading && (
                   <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-5">
+                    {review.engine && review.engine !== 'ai' && (
+                      <p className="flex gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-200">
+                        <Info size={14} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
+                        {review.engine === 'static'
+                          ? 'Basic checks only. The AI model is unavailable right now, so run the review again later for a full result.'
+                          : 'Demo mode. This is a sample result, not a review of your code.'}
+                      </p>
+                    )}
                     <div className="glass-card rounded-2xl p-4">
-                      <p className="text-xs font-semibold uppercase mb-2 text-gray-500">Summary</p>
+                      <p className="text-xs font-semibold mb-2 text-gray-400">Summary</p>
                       <p className="text-sm text-gray-300">{review.summary}</p>
                     </div>
                     <ScoreCards scores={review.scores} overallScore={review.overall_score} />
-                    <IssuesList onIssueClick={handleIssueClick} />
+                    <IssuesList onIssueClick={handleIssueClick} onFixReady={() => setMobileView('code')} />
                   </motion.div>
                 )}
               </div>

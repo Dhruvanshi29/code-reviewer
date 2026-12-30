@@ -100,11 +100,11 @@ export default function ScoreCards({ scores, overallScore }: Props) {
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
                   <span className="text-base">{icon}</span>
-                  <span className="text-sm font-medium text-gray-700">{label}</span>
+                  <span className="text-sm font-medium text-gray-200">{label}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-gray-500">{getScoreLabel(score)}</span>
-                  <span className="text-sm font-bold text-gray-800">{score.toFixed(1)}</span>
+                  <span className="text-xs text-gray-400">{getScoreLabel(score)}</span>
+                  <span className="text-sm font-bold text-white">{score.toFixed(1)}</span>
                 </div>
               </div>
               <div className="score-bar">

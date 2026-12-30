@@ -1,33 +1,25 @@
 import { useState } from 'react'
 import { GitMerge, Activity, AlertTriangle, ArrowRight } from 'lucide-react'
-
-interface ImpactResult {
-  affected_files: string[]
-  affected_endpoints: string[]
-  affected_workflows: string[]
-  blast_radius: string
-}
+import { getChangeImpact, type ChangeImpact } from '../api/reviewApi'
+import { useReviewStore } from '../store/reviewStore'
 
 export default function ChangeImpactAnalysis() {
-  const [targetFile, setTargetFile] = useState('payment_service.py')
+  const files = useReviewStore((s) => s.files)
+  const [targetFile, setTargetFile] = useState(() => useReviewStore.getState().activeFile ?? files[0]?.name ?? '')
   const [analyzing, setAnalyzing] = useState(false)
-  const [result, setResult] = useState<ImpactResult | null>(null)
+  const [result, setResult] = useState<ChangeImpact | null>(null)
 
   const analyze = () => {
     setAnalyzing(true)
-    setTimeout(() => {
-      setResult({
-        affected_files: ['order_service.py', 'invoice_service.py', 'notification_service.py'],
-        affected_endpoints: ['POST /checkout', 'GET /invoice/{id}'],
-        affected_workflows: ['User Checkout', 'Monthly Billing'],
-        blast_radius: 'High - Changes to this core service affect 3 downstream services and 2 major workflows.'
-      })
-      setAnalyzing(false)
-    }, 1500)
+    setResult(null)
+    getChangeImpact(files, targetFile)
+      .then(setResult)
+      .catch(() => undefined) // AnalysisShell shows the error
+      .finally(() => setAnalyzing(false))
   }
 
   return (
-    <div className="min-h-screen bg-neutral-950 text-neutral-200 p-4 md:p-8">
+    <div className="text-neutral-200 p-4 md:p-8">
       <div className="max-w-5xl mx-auto space-y-6 md:space-y-8">
         <header className="flex items-center gap-3 md:gap-4 border-b border-neutral-800 pb-4 md:pb-6">
           <div className="p-2 md:p-3 bg-blue-500/10 rounded-lg md:rounded-xl">
@@ -40,14 +32,16 @@ export default function ChangeImpactAnalysis() {
         </header>
 
         <div className="bg-neutral-900/50 border border-neutral-800 p-4 md:p-6 rounded-xl md:rounded-2xl backdrop-blur-sm">
-          <label className="block text-xs md:text-sm font-medium text-neutral-400 mb-2">Target File to Modify</label>
+          <label htmlFor="target-file" className="block text-xs md:text-sm font-medium text-neutral-400 mb-2">Target File to Modify</label>
           <div className="flex flex-col md:flex-row gap-3 md:gap-4">
-            <input 
-              type="text" 
+            <select
+              id="target-file"
               value={targetFile}
               onChange={e => setTargetFile(e.target.value)}
               className="flex-1 bg-neutral-950 border border-neutral-800 rounded-xl px-3 md:px-4 py-2 md:py-3 text-white focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 transition-all text-xs md:text-base"
-            />
+            >
+              {files.map((f) => <option key={f.name} value={f.name}>{f.name}</option>)}
+            </select>
             <button 
               onClick={analyze}
               disabled={analyzing}
@@ -64,8 +58,8 @@ export default function ChangeImpactAnalysis() {
             <div className="bg-red-500/10 border border-red-500/20 rounded-xl md:rounded-2xl p-4 md:p-6 flex items-start gap-3 md:gap-4">
               <AlertTriangle className="w-5 h-5 md:w-6 md:h-6 text-red-400 flex-shrink-0 mt-0.5 md:mt-1" />
               <div>
-                <h3 className="text-lg md:text-xl font-bold text-red-400">Blast Radius: {result.blast_radius.split('-')[0]}</h3>
-                <p className="text-red-200/70 mt-1 text-sm md:text-base">{result.blast_radius.split('-')[1]}</p>
+                <h3 className="text-lg md:text-xl font-bold text-red-400">Blast radius</h3>
+                <p className="text-red-200/70 mt-1 text-sm md:text-base">{result.blast_radius}</p>
               </div>
             </div>
 

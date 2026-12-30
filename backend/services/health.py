@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import text
 
 from platform_db import engine
+from services.groq_config import llm_status
 
 
 def _check_database(timeout_s: float = 2.0) -> dict[str, Any]:
@@ -25,11 +26,7 @@ def _check_database(timeout_s: float = 2.0) -> dict[str, Any]:
 
 
 def _check_llm() -> dict[str, Any]:
-    if os.getenv("USE_MOCK", "false").lower() in ("1", "true", "yes"):
-        return {"status": "mock"}
-    if not os.getenv("GROQ_API_KEY") and not os.getenv("NVIDIA_API_KEY"):
-        return {"status": "unconfigured"}
-    return {"status": "configured"}
+    return llm_status()
 
 
 def deep_health() -> dict[str, Any]:

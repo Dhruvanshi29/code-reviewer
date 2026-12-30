@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, field_validator
-from typing import List, Optional, Dict, Any
+from typing import List, Literal, Optional, Dict, Any
 
 
 _ALLOWED_CATEGORIES = {"Bugs", "Security", "Performance", "Style", "Best Practices"}
@@ -74,6 +74,8 @@ class ReviewResponse(BaseModel):
     summary: str
     scores: ScoreBreakdown
     issues: List[CodeIssue]
+    # What produced the result: the AI model, built-in pattern checks, or demo data.
+    engine: Literal["ai", "static", "mock"] = "ai"
 
 
 class DetectLanguageResponse(BaseModel):

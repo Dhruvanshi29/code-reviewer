@@ -38,9 +38,7 @@ jobs:
           AUTH_REQUIRED: "false"
           SECRET_KEY: "ci-test-secret-do-not-use-in-prod"
         run: |
-          pytest tests/test_security_services.py tests/test_platform_api.py tests/test_workflow_engine.py \
-            tests/test_bug_intelligence_and_tools.py tests/test_round3_enhancements.py \
-            --maxfail=1 --disable-warnings -q
+          pytest tests --maxfail=1 --disable-warnings -q
 
   frontend:
     name: Frontend (Node)

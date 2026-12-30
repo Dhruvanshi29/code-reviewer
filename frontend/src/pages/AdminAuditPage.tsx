@@ -1,3 +1,4 @@
+import axios from 'axios'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, RefreshCw, ShieldCheck, DollarSign, Activity } from 'lucide-react'
@@ -11,6 +12,7 @@ import {
   type HealthCheck,
 } from '../lib/schemas'
 import EmptyState from '../components/EmptyState'
+import { getErrorMessage } from '../lib/errors'
 import { useToast } from '../lib/toastContext'
 
 const PAGE_SIZE = 25
@@ -85,8 +87,9 @@ export default function AdminAuditPage() {
       setCache(cacheRaw)
       if (healthRaw) setHealth(parseHealthCheck(healthRaw))
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to load admin data'
-      toast({ variant: 'error', title: 'Load failed', message })
+      const status = axios.isAxiosError(err) ? err.response?.status : undefined
+      const message = status === 401 || status === 403 ? 'This page is for signed-in admins only.' : getErrorMessage(err)
+      toast({ variant: 'error', title: 'Could not load the audit log', message })
     } finally {
       setLoading(false)
     }

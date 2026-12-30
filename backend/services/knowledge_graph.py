@@ -18,11 +18,8 @@ from platform_schemas import (
     KnowledgeGraphSummary,
     NodeType,
 )
-from services.dependency_mapper import DependencyMapper
 from services.evidence_support import extract_evidence
-from services.onboarding_assistant import OnboardingAssistantEngine
-from services.repository_memory import RepositoryMemoryEngine
-from services.repository_traversal import RepositoryTraversal
+from services.static_graph import build_static_graph, dependents_of
 
 
 PYTHON_API_DECORATORS = {"get", "post", "put", "delete", "patch"}
@@ -217,14 +214,11 @@ def build_repository_knowledge_graph(repository_key: str, repository_url: str | 
     owner_patterns = _top_level_owner_patterns(normalized_files)
     dependency_manifests = _external_dependency_names(normalized_files)
 
-    traversal_data = RepositoryTraversal.traverse_repository(normalized_files)
-    dependency_maps = DependencyMapper.generate_dependency_maps(normalized_files, traversal_data)
-    onboarding = OnboardingAssistantEngine.generate_onboarding_plan(normalized_files)
-    memory = RepositoryMemoryEngine.analyze_memory(repository_url or repository_key, normalized_files)
-
-    critical_files = set(_normalize_path(path) for path in onboarding.get("critical_files", []))
-    riskier_files = set(_normalize_path(path) for path in memory.get("files_riskier", []))
-    important_apis = set(onboarding.get("important_apis", []))
+    # Files the most other files rely on, directly or through imports.
+    imports = build_static_graph(normalized_files)["imports"]
+    dependents = {file.name: len(dependents_of(file.name, imports)) for file in normalized_files}
+    critical_files = set(sorted((n for n in dependents if dependents[n]), key=lambda n: (-dependents[n], n))[:5])
+    important_apis: set[str] = set()
 
     nodes: dict[str, KnowledgeGraphNode] = {}
     edges: list[KnowledgeGraphEdge] = []
@@ -259,7 +253,6 @@ def build_repository_knowledge_graph(repository_key: str, repository_url: str | 
                 metadata={
                     "language": PurePosixPath(file.name).suffix.lstrip("."),
                     "critical": file.name in critical_files,
-                    "riskier": file.name in riskier_files,
                 },
                 evidence=[file_evidence],
             )
@@ -465,6 +458,7 @@ def build_repository_knowledge_graph(repository_key: str, repository_url: str | 
 
         for api in symbol_data["apis"]:
             api_name = api["name"]
+            important_apis.add(api_name)
             api_evidence = extract_evidence(
                 normalized_files,
                 file_path=file.name,
@@ -483,7 +477,7 @@ def build_repository_knowledge_graph(repository_key: str, repository_url: str | 
                     line_start=api_evidence.line_start or api["line"],
                     line_end=api_evidence.line_end,
                     snippet=api_evidence.snippet,
-                    metadata={"route_path": api.get("path", ""), "critical": api_name in important_apis},
+                    metadata={"route_path": api.get("path", "")},
                     evidence=[api_evidence],
                 )
             )
@@ -498,61 +492,29 @@ def build_repository_knowledge_graph(repository_key: str, repository_url: str | 
                 )
             )
 
-    for source_file, targets in traversal_data.get("imports", {}).items():
-        normalized_source = _normalize_path(source_file)
-        source_id = _make_id("file", repository_key, normalized_source)
-        if source_id not in nodes:
-            continue
+    # Languages without a symbol parser above still get their import edges.
+    linked = {(edge.source_id, edge.target_id) for edge in edges}
+    for source, targets in imports.items():
+        source_id = _make_id("file", repository_key, source)
         for target in targets:
-            resolved_target = _resolve_python_import(target, normalized_source, module_lookup) or _resolve_script_import(target, normalized_source, path_lookup)
-            if not resolved_target:
+            target_id = _make_id("file", repository_key, target)
+            if source_id not in nodes or target_id not in nodes or (source_id, target_id) in linked:
                 continue
-            traversal_evidence = extract_evidence(
+            evidence = extract_evidence(
                 normalized_files,
-                file_path=normalized_source,
-                needle=target.split(".")[-1],
+                file_path=source,
+                needle=PurePosixPath(target).stem,
                 source="knowledge_graph",
-                extractor="repository_traversal",
+                extractor="import_parser",
             )
-            add_edge(
-                KnowledgeGraphEdge(
-                    source_id=source_id,
-                    target_id=_make_id("file", repository_key, resolved_target),
-                    type="traversal_import",
-                    confidence_score=0.7,
-                    reasoning="Repository traversal service also reported this import relationship.",
-                    evidence=[traversal_evidence],
-                )
-            )
-
-    for source_file, external_dependencies in dependency_maps.get("file_dependencies", {}).items():
-        normalized_source = _normalize_path(source_file)
-        source_id = _make_id("file", repository_key, normalized_source)
-        if source_id not in nodes:
-            continue
-        for dependency_name in external_dependencies:
-            target_id = dependency_nodes_by_name.setdefault(dependency_name, _make_id("dependency", repository_key, dependency_name))
-            if target_id not in nodes:
-                file_evidence = nodes[source_id].evidence
-                add_node(
-                    KnowledgeGraphNode(
-                        id=target_id,
-                        type="dependency",
-                        name=dependency_name,
-                        file_path=normalized_source,
-                        snippet=dependency_name,
-                        metadata={"dependency": dependency_name},
-                        evidence=file_evidence,
-                    )
-                )
             add_edge(
                 KnowledgeGraphEdge(
                     source_id=source_id,
                     target_id=target_id,
-                    type="mapped_dependency",
-                    confidence_score=0.66,
-                    reasoning="Dependency mapper service reported this file-level dependency.",
-                    evidence=nodes[source_id].evidence,
+                    type="imports",
+                    confidence_score=0.8,
+                    reasoning="An import statement in this file matches a file in the repository.",
+                    evidence=[evidence],
                 )
             )
 
@@ -569,7 +531,6 @@ def build_repository_knowledge_graph(repository_key: str, repository_url: str | 
             edge_counts={str(k): v for k, v in edge_counts.items()},
             critical_files=sorted(critical_files),
             important_apis=sorted(important_apis),
-            files_riskier=sorted(riskier_files),
         ),
         generated_at=_now(),
     )

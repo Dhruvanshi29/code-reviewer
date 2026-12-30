@@ -119,7 +119,7 @@ export default function TrendAnalysisDashboard() {
                 </span>
               </div>
               <p className="text-neutral-400 mt-4 text-sm md:text-base">
-                Health score improved from {trend_summary.health_score_change - 2.5} to {trend_summary.health_score_change} over {trend_summary.time_period}
+                Health score change: {trend_summary.health_score_change > 0 ? '+' : ''}{trend_summary.health_score_change.toFixed(1)} over {trend_summary.time_period}
               </p>
             </div>
             <div className="hidden md:flex gap-8 mt-4 md:mt-0">

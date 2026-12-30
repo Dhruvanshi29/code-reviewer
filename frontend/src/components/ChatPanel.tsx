@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { Send, Bot, User } from 'lucide-react'
 import { useReviewStore } from '../store/reviewStore'
 import { API_BASE_URL, getApiRequestHeaders } from '../api/reviewApi'
+import MessageText from './MessageText'
 
 interface ChatMessage {
   role: 'user' | 'assistant'
@@ -48,7 +49,8 @@ export default function ChatPanel({ isGlobalMode = false, intelligence = null }:
           message: userMessage.content,
           code: isGlobalMode ? "" : code,
           issues: isGlobalMode ? [] : (review?.issues || []),
-          chat_history: messages.slice(1), // exclude initial greeting
+          // Skip the greeting, and stay within the server's history limits.
+          chat_history: messages.slice(1).filter(m => m.content).slice(-20).map(m => ({ ...m, content: m.content.slice(0, 8000) })),
           intelligence: isGlobalMode ? intelligence : null,
           is_global_mode: isGlobalMode
         })
@@ -68,32 +70,26 @@ export default function ChatPanel({ isGlobalMode = false, intelligence = null }:
         while (!sawDone) {
           const { done, value } = await reader.read()
           if (done) break
-          buffer += decoder.decode(value, { stream: true })
+          buffer += decoder.decode(value, { stream: true }).replace(/\r/g, '')
 
-          // Extract complete SSE lines. Keep any partial trailing line in the buffer.
-          let newlineIndex = buffer.indexOf('\n')
-          while (newlineIndex !== -1) {
-            const line = buffer.slice(0, newlineIndex).replace(/\r$/, '')
-            buffer = buffer.slice(newlineIndex + 1)
-
-            if (line.startsWith('data: ')) {
-              const data = line.slice(6)
-              if (data === '[DONE]') {
-                sawDone = true
-                break
-              }
-              assistantMessage += data
-              setMessages(prev => {
-                const newArr = [...prev]
-                newArr[newArr.length - 1] = {
-                  ...newArr[newArr.length - 1],
-                  content: assistantMessage,
-                }
-                return newArr
-              })
+          // Events end with a blank line. Several data: lines in one event are
+          // one piece of text with line breaks.
+          let end = buffer.indexOf('\n\n')
+          while (end !== -1) {
+            const data = buffer.slice(0, end).split('\n')
+              .filter((line) => line.startsWith('data:'))
+              .map((line) => line.slice(5).replace(/^ /, ''))
+              .join('\n')
+            buffer = buffer.slice(end + 2)
+            if (data === '[DONE]') {
+              sawDone = true
+              break
             }
-            newlineIndex = buffer.indexOf('\n')
+            assistantMessage += data
+            end = buffer.indexOf('\n\n')
           }
+          const content = assistantMessage
+          setMessages(prev => [...prev.slice(0, -1), { role: 'assistant', content }])
         }
       }
 
@@ -113,12 +109,12 @@ export default function ChatPanel({ isGlobalMode = false, intelligence = null }:
             <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${msg.role === 'assistant' ? 'bg-primary-500 text-white' : 'bg-gray-700 text-white'}`}>
               {msg.role === 'assistant' ? <Bot size={16} /> : <User size={16} />}
             </div>
-            <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm ${
+            <div className={`max-w-[85%] min-w-0 rounded-2xl px-4 py-2.5 text-sm ${
               msg.role === 'user' 
                 ? 'bg-primary-600 text-white' 
                 : darkMode ? 'bg-gray-800 text-gray-200' : 'bg-gray-100 text-gray-800'
             }`}>
-              {msg.content}
+              <MessageText text={msg.content} />
             </div>
           </div>
         ))}
@@ -145,11 +141,14 @@ export default function ChatPanel({ isGlobalMode = false, intelligence = null }:
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && handleSend()}
             placeholder="Ask about the code..."
+            aria-label="Message"
+            maxLength={8000}
             className="flex-1 bg-transparent text-sm focus:outline-none"
           />
           <button
             onClick={handleSend}
             disabled={!input.trim() || isLoading}
+            aria-label="Send"
             className="w-8 h-8 rounded-lg bg-primary-500 text-white flex items-center justify-center disabled:opacity-50 hover:bg-primary-600 transition-colors"
           >
             <Send size={14} />

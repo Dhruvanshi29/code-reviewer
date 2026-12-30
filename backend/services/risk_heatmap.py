@@ -1,10 +1,8 @@
-import os
 from typing import List, Dict, Any
 
 from models import FileEntry
-from services.groq_config import DEFAULT_GROQ_MODEL, client, extract_json_payload
+from services.groq_config import DEFAULT_GROQ_MODEL, USE_MOCK, LLMUnavailableError, client, extract_json_payload
 
-USE_MOCK = os.getenv("USE_MOCK", "true").lower() == "true"
 
 class RiskHeatmapEngine:
     @staticmethod
@@ -45,8 +43,10 @@ Respond ONLY with a valid JSON object matching this schema:
             content = response.choices[0].message.content or "{}"
             result = extract_json_payload(content)
             if not result:
-                raise ValueError("Empty or invalid JSON returned")
+                raise LLMUnavailableError("The AI returned an unreadable response. Please try again.")
             return result
+        except LLMUnavailableError:
+            raise
         except Exception as e:
             print(f"Error in risk heatmap engine: {e}")
             return {

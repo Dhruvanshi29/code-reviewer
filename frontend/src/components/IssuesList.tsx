@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useReviewStore } from '../store/reviewStore'
 import { applyFix } from '../api/reviewApi'
+import { getErrorMessage } from '../lib/errors'
 
 type Filter = 'All' | 'High' | 'Medium' | 'Low'
 
@@ -46,9 +47,15 @@ const filterColors: Record<Filter, string> = {
   Low: 'from-emerald-400 to-teal-500',
 }
 
-export default function IssuesList({ onIssueClick }: { onIssueClick?: (line: number) => void }) {
+interface Props {
+  onIssueClick?: (line: number) => void
+  onFixReady?: () => void
+}
+
+export default function IssuesList({ onIssueClick, onFixReady }: Props) {
   const { review, code, isFixing, setFixedCode, setFixing, setShowComparison, setError, highlightLine, darkMode } = useReviewStore()
   const [filter, setFilter] = useState<Filter>('All')
+  const [fixing, setFixingIssue] = useState<object | null>(null)
 
   if (!review) return null
 
@@ -66,15 +73,18 @@ export default function IssuesList({ onIssueClick }: { onIssueClick?: (line: num
   const handleApplyFix = async (issue: (typeof review.issues)[0], e: React.MouseEvent) => {
     e.stopPropagation()
     setFixing(true)
+    setFixingIssue(issue)
     setError(null)
     try {
       const fixed = await applyFix(code, issue)
       setFixedCode(fixed)
       setShowComparison(true)
-    } catch {
-      setError('Failed to apply fix. Please try again.')
+      onFixReady?.()
+    } catch (err) {
+      setError(getErrorMessage(err))
     } finally {
       setFixing(false)
+      setFixingIssue(null)
     }
   }
 
@@ -119,7 +129,7 @@ export default function IssuesList({ onIssueClick }: { onIssueClick?: (line: num
         >
           <p className="text-2xl mb-2">✅</p>
           <p className={`text-sm font-semibold ${darkMode ? 'text-gray-300' : 'text-gray-600'}`}>
-            No {filter.toLowerCase()} severity issues!
+            {filter === 'All' ? 'No issues found' : `No ${filter.toLowerCase()} severity issues`}
           </p>
         </motion.div>
       )}
@@ -189,7 +199,7 @@ export default function IssuesList({ onIssueClick }: { onIssueClick?: (line: num
                       : 'bg-white border border-gray-200 text-primary-600 hover:bg-primary-50 hover:border-primary-200'
                   }`}
                 >
-                  {isFixing ? '...' : 'Apply Fix'}
+                  {fixing === issue ? 'Fixing…' : 'Fix'}
                 </button>
               </div>
             </motion.div>

@@ -25,6 +25,7 @@ export const ReviewResponseSchema = z.object({
   summary: z.string(),
   scores: ScoreBreakdownSchema,
   issues: z.array(CodeIssueSchema).default([]),
+  engine: z.enum(['ai', 'static', 'mock']).optional(),
 })
 
 export const ApplyFixResponseSchema = z.object({

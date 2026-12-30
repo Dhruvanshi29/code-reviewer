@@ -1,16 +1,7 @@
-import { useEffect, useState } from 'react'
-import { Activity, LayoutDashboard, BrainCircuit, LineChart, Target, Zap, Shield, Scale, Workflow } from 'lucide-react'
+import { LayoutDashboard, BrainCircuit, LineChart, Target, Zap, Shield, Scale, Workflow } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 export default function ExecutiveEngineeringCenter() {
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    setTimeout(() => {
-      setLoading(false)
-    }, 1500)
-  }, [])
-
   const cards = [
     { title: "Engineering Timeline", path: "/timeline", icon: <LineChart className="w-8 h-8" />, desc: "Historical evolution of repository health.", color: "text-blue-400" },
     { title: "Risk Heatmap", path: "/heatmap", icon: <Target className="w-8 h-8" />, desc: "Visualize critical risk files across the codebase.", color: "text-rose-400" },
@@ -20,17 +11,6 @@ export default function ExecutiveEngineeringCenter() {
     { title: "Policy Studio", path: "/policy-studio", icon: <Scale className="w-8 h-8" />, desc: "Define security policy rules and evaluate them against current findings.", color: "text-cyan-400" },
     { title: "Workflow Monitor", path: "/workflow-monitor", icon: <Workflow className="w-8 h-8" />, desc: "Open workflow monitoring and jump into PR swarm, autofix approval, and release readiness flows.", color: "text-fuchsia-400" },
   ]
-
-  if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center p-8">
-        <div className="text-center animate-pulse">
-          <Activity className="w-12 h-12 text-blue-500 mx-auto mb-4 animate-spin" />
-          <h2 className="text-xl font-semibold text-neutral-300">Loading Executive Center...</h2>
-        </div>
-      </div>
-    )
-  }
 
   return (
     <div className="p-4 md:p-8 h-full overflow-y-auto">

@@ -1,11 +1,9 @@
-import os
 import uuid
 from typing import List, Dict, Any
 
 from models import FileEntry
-from services.groq_config import DEFAULT_GROQ_MODEL, client, extract_json_payload
+from services.groq_config import DEFAULT_GROQ_MODEL, USE_MOCK, LLMUnavailableError, client, extract_json_payload
 
-USE_MOCK = os.getenv("USE_MOCK", "true").lower() == "true"
 
 class RepositoryMemoryEngine:
     @staticmethod
@@ -54,10 +52,12 @@ Respond ONLY with a valid JSON object matching this schema:
             content = response.choices[0].message.content or "{}"
             data = extract_json_payload(content)
             if not data:
-                raise ValueError("Empty or invalid JSON returned")
+                raise LLMUnavailableError("The AI returned an unreadable response. Please try again.")
             data["current_scan_id"] = str(uuid.uuid4())
             data["previous_scan_id"] = str(uuid.uuid4())
             return data
+        except LLMUnavailableError:
+            raise
         except Exception as e:
             print(f"Error in repository memory engine: {e}")
             return {

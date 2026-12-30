@@ -108,7 +108,7 @@ export default function LandingPage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <button onClick={() => navigate('/app')} className="btn-primary text-sm py-2 px-5">
+            <button onClick={() => navigate('/app')} className="btn-primary whitespace-nowrap text-sm py-2 px-5">
               Launch App <ArrowRight size={14} className="inline ml-1" />
             </button>
           </div>
@@ -127,7 +127,7 @@ export default function LandingPage() {
             className="inline-flex items-center gap-2 px-4 py-2 rounded-full glass border border-indigo-500/20 text-indigo-300 text-xs font-semibold mb-8"
           >
             <Sparkles size={12} className="text-indigo-400" />
-            Powered by Groq LLM · Lightning Fast AI Reviews
+            AI code review for 15 languages
             <ChevronRight size={12} />
           </motion.div>
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Wrench, CheckCircle, Activity, FileText, ArrowRight, Clock } from 'lucide-react'
-import { getAutoRemediation, type AutoRemediationData, type FixSuggestion } from '../api/reviewApi'
+import { getAutoRemediation, getBugIntelligence, type AutoRemediationData, type FixSuggestion } from '../api/reviewApi'
 import { useReviewStore } from '../store/reviewStore'
 
 export default function AutoRemediationDashboard() {
@@ -11,32 +11,14 @@ export default function AutoRemediationDashboard() {
   const { files } = useReviewStore()
 
   useEffect(() => {
-    // Simulate getting issues from bug intelligence
-    const mockIssues = [
-      {
-        issue_id: "ISSUE-001",
-        file: "payment_service.py",
-        issue_type: "SQL Injection",
-        severity: "Critical",
-        description: "Dynamic SQL query construction detected"
-      },
-      {
-        issue_id: "ISSUE-002",
-        file: "auth_controller.py",
-        issue_type: "Missing Rate Limiting",
-        severity: "High",
-        description: "No rate limiting on authentication endpoints"
-      },
-      {
-        issue_id: "ISSUE-003",
-        file: "database.py",
-        issue_type: "Missing Indexes",
-        severity: "Medium",
-        description: "Frequently queried columns lack indexes"
-      }
-    ]
-
-    getAutoRemediation(files, mockIssues)
+    getBugIntelligence(files)
+      .then(({ file_risks }) => getAutoRemediation(files, file_risks.slice(0, 8).map((risk, i) => ({
+        issue_id: `ISSUE-${String(i + 1).padStart(3, '0')}`,
+        file: risk.file,
+        issue_type: 'Risky file',
+        severity: risk.risk_level,
+        description: risk.reasons.join('; '),
+      }))))
       .then(data => setRemediationData(data))
       .catch(err => console.error(err))
       .finally(() => setLoading(false))

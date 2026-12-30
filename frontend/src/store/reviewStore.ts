@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { supabase } from '../lib/supabase'
+import { languageFromName } from '../lib/languages'
 
 export interface CodeIssue {
   line: number
@@ -23,6 +24,7 @@ export interface ReviewResult {
   summary: string
   scores: ScoreBreakdown
   issues: CodeIssue[]
+  engine?: 'ai' | 'static' | 'mock'
 }
 
 export interface HistoryEntry {
@@ -48,7 +50,9 @@ interface ReviewStore {
   
   // Multi-file support
   files: FileEntry[]
-  
+  /** Project file shown in the editor. Edits are saved back to it. */
+  activeFile: string | null
+
   // Custom Instructions
   customInstructions: string
   
@@ -78,6 +82,7 @@ interface ReviewStore {
   setCode: (code: string) => void
   setLanguage: (lang: string) => void
   setFiles: (files: FileEntry[]) => void
+  openFile: (name: string) => void
   setCustomInstructions: (inst: string) => void
   setReview: (review: ReviewResult) => void
   setLoading: (v: boolean) => void
@@ -143,6 +148,7 @@ def calculate_average(numbers):
 `,
   language: 'python',
   files: [],
+  activeFile: null,
   customInstructions: '',
   review: null,
   isLoading: false,
@@ -158,9 +164,23 @@ def calculate_average(numbers):
   highlightLine: null,
   severityFilter: 'All',
 
-  setCode: (code) => set({ code }),
+  setCode: (code) => set((s) => {
+    const current = s.files.find((f) => f.name === s.activeFile)
+    if (!current || current.content === code) return { code }
+    return { code, files: s.files.map((f) => (f === current ? { ...f, content: code } : f)) }
+  }),
   setLanguage: (language) => set({ language }),
-  setFiles: (files) => set({ files }),
+  setFiles: (files) => set((s) => ({
+    files,
+    activeFile: files.some((f) => f.name === s.activeFile) ? s.activeFile : null,
+  })),
+  openFile: (name) => {
+    const file = get().files.find((f) => f.name === name)
+    if (!file) return
+    // Findings belong to the file they were made for.
+    get().reset()
+    set({ activeFile: name, code: file.content, language: languageFromName(name) })
+  },
   setCustomInstructions: (customInstructions) => set({ customInstructions }),
   setReview: (review) => set({ review }),
   setLoading: (isLoading) => set({ isLoading }),
@@ -275,6 +295,7 @@ def calculate_average(numbers):
 
   restoreFromHistory: (entry) => {
     set({
+      activeFile: null,
       code: entry.code,
       language: entry.language,
       review: entry.review,

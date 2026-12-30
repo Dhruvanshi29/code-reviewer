@@ -1,5 +1,6 @@
 import json
-from services.groq_config import DEFAULT_GROQ_MODEL, extract_json_payload
+from services.groq_config import DEFAULT_GROQ_MODEL, LLMUnavailableError, extract_json_payload
+from services.repo_context import repository_context
 
 
 def get_mock_technical_debt() -> dict:
@@ -25,9 +26,11 @@ def analyze_technical_debt(files: list, intelligence: dict, use_mock: bool, clie
         return get_mock_technical_debt()
 
     prompt = f"""You are an AI Tech Lead.
-Analyze the following codebase intelligence and determine the technical debt scores.
+Analyze the following codebase and determine the technical debt scores (10 is best).
 
 Intelligence: {json.dumps(intelligence)}
+
+{repository_context(files)}
 
 Return ONLY a valid JSON object:
 {{
@@ -40,16 +43,13 @@ Return ONLY a valid JSON object:
   "top_issues": ["Issue 1", "Issue 2", "Issue 3", "Issue 4", "Issue 5"]
 }}
 """
-    try:
-        response = client.chat.completions.create(
-            model=DEFAULT_GROQ_MODEL,
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.2
-        )
-        content = response.choices[0].message.content or "{}"
-        result = extract_json_payload(content)
-        if not result:
-            return get_mock_technical_debt()
-        return result
-    except Exception:
-        return get_mock_technical_debt()
+    response = client.chat.completions.create(
+        model=DEFAULT_GROQ_MODEL,
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0.2
+    )
+    content = response.choices[0].message.content or "{}"
+    result = extract_json_payload(content)
+    if not result:
+        raise LLMUnavailableError("The AI returned an unreadable response. Please try again.")
+    return result

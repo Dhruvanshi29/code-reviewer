@@ -8,6 +8,7 @@ import { ToastProvider } from './lib/toast'
 import LandingPage from './pages/LandingPage'
 
 // All secondary dashboards are code-split via React.lazy
+const AnalysisShell = lazy(() => import('./components/AnalysisShell'))
 const AppPage = lazy(() => import('./pages/AppPage'))
 const ArchitectureDashboard = lazy(() => import('./pages/ArchitectureDashboard'))
 const ExecutiveDashboard = lazy(() => import('./pages/ExecutiveDashboard'))
@@ -59,42 +60,43 @@ export default function App() {
             <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/app" element={<AppPage />} />
-            <Route path="/architecture" element={<ArchitectureDashboard />} />
-            <Route path="/executive" element={<ExecutiveDashboard />} />
-            <Route path="/intelligence" element={<RepositoryIntelligenceDashboard />} />
-            <Route path="/impact" element={<ChangeImpactAnalysis />} />
-            <Route path="/dependencies" element={<DependencyExplorer />} />
-            <Route path="/dead-code" element={<DeadCodeExplorer />} />
-            <Route path="/root-cause" element={<RootCauseExplorer />} />
-            <Route path="/simulation" element={<RepositorySimulation />} />
-            <Route path="/health" element={<RepositoryHealthDashboard />} />
-            <Route path="/bug-intelligence" element={<BugIntelligenceDashboard />} />
-            <Route path="/trend-analysis" element={<TrendAnalysisDashboard />} />
-            <Route path="/team-aggregation" element={<TeamAggregationDashboard />} />
-            <Route path="/auto-remediation" element={<AutoRemediationDashboard />} />
+            <Route path="/architecture" element={<AnalysisShell needsFiles><ArchitectureDashboard /></AnalysisShell>} />
+            <Route path="/executive" element={<AnalysisShell needsFiles><ExecutiveDashboard /></AnalysisShell>} />
+            <Route path="/intelligence" element={<AnalysisShell><RepositoryIntelligenceDashboard /></AnalysisShell>} />
+            <Route path="/impact" element={<AnalysisShell needsFiles><ChangeImpactAnalysis /></AnalysisShell>} />
+            <Route path="/dependencies" element={<AnalysisShell needsFiles><DependencyExplorer /></AnalysisShell>} />
+            <Route path="/dead-code" element={<AnalysisShell needsFiles><DeadCodeExplorer /></AnalysisShell>} />
+            <Route path="/root-cause" element={<AnalysisShell needsFiles><RootCauseExplorer /></AnalysisShell>} />
+            <Route path="/simulation" element={<AnalysisShell needsFiles><RepositorySimulation /></AnalysisShell>} />
+            <Route path="/health" element={<AnalysisShell needsFiles><RepositoryHealthDashboard /></AnalysisShell>} />
+            <Route path="/bug-intelligence" element={<AnalysisShell needsFiles><BugIntelligenceDashboard /></AnalysisShell>} />
+            <Route path="/trend-analysis" element={<AnalysisShell sample="The app does not store past scans yet, so these trends are an example."><TrendAnalysisDashboard /></AnalysisShell>} />
+            <Route path="/team-aggregation" element={<AnalysisShell needsFiles sample="Files are not linked to real teams yet, so this team split is an example."><TeamAggregationDashboard /></AnalysisShell>} />
+            <Route path="/auto-remediation" element={<AnalysisShell needsFiles><AutoRemediationDashboard /></AnalysisShell>} />
 
-            <Route path="/executive-v2" element={<ExecutiveEngineeringCenter />} />
-            <Route path="/timeline" element={<EngineeringTimeline />} />
-            <Route path="/heatmap" element={<RiskHeatmap />} />
-            <Route path="/onboarding" element={<OnboardingDashboard />} />
-            <Route path="/migration" element={<MigrationPlanner />} />
-            <Route path="/security-center" element={<SecurityCommandCenter />} />
-            <Route path="/policy-studio" element={<PolicyStudio />} />
-            <Route path="/compliance" element={<ComplianceOverview />} />
-            <Route path="/workflow-monitor" element={<WorkflowMonitor />} />
-            <Route path="/workflow/pr-swarm" element={<PRReviewSwarm />} />
-            <Route path="/workflow/autofix" element={<AutoFixApproval />} />
-            <Route path="/workflow/release-captain" element={<ReleaseCaptain />} />
-            <Route path="/knowledge-graph" element={<KnowledgeGraphExplorer />} />
-            <Route path="/repo-search" element={<SemanticRepoSearch />} />
-            <Route path="/admin/audit" element={<AdminAuditPage />} />
+            <Route path="/executive-v2" element={<AnalysisShell><ExecutiveEngineeringCenter /></AnalysisShell>} />
+            <Route path="/timeline" element={<AnalysisShell sample="The app does not store past scans yet, so this history is an example."><EngineeringTimeline /></AnalysisShell>} />
+            <Route path="/heatmap" element={<AnalysisShell needsFiles><RiskHeatmap /></AnalysisShell>} />
+            <Route path="/onboarding" element={<AnalysisShell needsFiles><OnboardingDashboard /></AnalysisShell>} />
+            <Route path="/migration" element={<AnalysisShell needsFiles><MigrationPlanner /></AnalysisShell>} />
+            <Route path="/security-center" element={<AnalysisShell needsFiles><SecurityCommandCenter /></AnalysisShell>} />
+            <Route path="/policy-studio" element={<AnalysisShell needsFiles><PolicyStudio /></AnalysisShell>} />
+            <Route path="/compliance" element={<AnalysisShell needsFiles><ComplianceOverview /></AnalysisShell>} />
+            <Route path="/workflow-monitor" element={<AnalysisShell><WorkflowMonitor /></AnalysisShell>} />
+            <Route path="/workflow/pr-swarm" element={<AnalysisShell><PRReviewSwarm /></AnalysisShell>} />
+            <Route path="/workflow/autofix" element={<AnalysisShell><AutoFixApproval /></AnalysisShell>} />
+            <Route path="/workflow/release-captain" element={<AnalysisShell><ReleaseCaptain /></AnalysisShell>} />
+            <Route path="/knowledge-graph" element={<AnalysisShell needsFiles><KnowledgeGraphExplorer /></AnalysisShell>} />
+            <Route path="/repo-search" element={<AnalysisShell needsFiles><SemanticRepoSearch /></AnalysisShell>} />
+            <Route path="/admin/audit" element={<AnalysisShell><AdminAuditPage /></AnalysisShell>} />
             <Route
               path="*"
               element={
                 <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-100">
                   <div className="text-center">
                     <h1 className="text-3xl font-semibold">404 — page not found</h1>
-                    <p className="mt-2 text-slate-400">The route you followed does not exist.</p>
+                    <p className="mt-2 text-slate-400">That page does not exist.</p>
+                    <a href="/app" className="mt-6 inline-block rounded-xl bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-500">Open the editor</a>
                   </div>
                 </div>
               }

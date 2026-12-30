@@ -1,11 +1,10 @@
 import json
-import os
 from typing import List, Dict, Any
 
 from models import FileEntry
-from services.groq_config import DEFAULT_GROQ_MODEL, client, extract_json_payload
+from services.groq_config import DEFAULT_GROQ_MODEL, USE_MOCK, LLMUnavailableError, client, extract_json_payload
+from services.repo_context import repository_context
 
-USE_MOCK = os.getenv("USE_MOCK", "true").lower() == "true"
 
 class DeadCodeDetector:
     @staticmethod
@@ -40,6 +39,9 @@ Look for unused functions, unused classes, dead APIs, or entirely unused modules
 Imports Map: {json.dumps(traversal_data.get('imports', {}))}
 Relationships Map: {json.dumps(traversal_data.get('relationships', {}))}
 
+Only name files, functions and services that appear here:
+{repository_context(files)}
+
 Respond ONLY with a valid JSON object matching this schema:
 {{
     "dead_code": [
@@ -62,8 +64,10 @@ Respond ONLY with a valid JSON object matching this schema:
             content = response.choices[0].message.content or "{}"
             result = extract_json_payload(content)
             if not result:
-                raise ValueError("Empty or invalid JSON returned")
+                raise LLMUnavailableError("The AI returned an unreadable response. Please try again.")
             return result
+        except LLMUnavailableError:
+            raise
         except Exception as e:
             print(f"Error in dead code detector: {e}")
             return {"dead_code": []}

@@ -97,3 +97,29 @@ def sanitize_files_for_llm(files: Iterable[FileEntry]) -> tuple[list[FileEntry],
 
 def detect_prompt_injection(content: str) -> bool:
     return any(pattern.search(content) for pattern in PROMPT_INJECTION_PATTERNS)
+
+
+def mask_secrets(content: str) -> tuple[str, dict[str, str]]:
+    """Swap secrets for unique markers so they can be put back afterwards.
+
+    Used when the model returns edited code: a one-way redaction would leave
+    "[REDACTED...]" in the user's source.
+    """
+    originals: dict[str, str] = {}
+
+    def _swap(match: re.Match[str]) -> str:
+        marker = f"__MASKED_{len(originals) + 1}__"
+        originals[marker] = match.group(0)
+        return marker
+
+    masked = content
+    for pattern in SECRET_PATTERNS.values():
+        masked = pattern.sub(_swap, masked)
+    return masked, originals
+
+
+def unmask_secrets(content: str, originals: dict[str, str]) -> str:
+    # Reverse order: a later marker may wrap an earlier one.
+    for marker, original in reversed(originals.items()):
+        content = content.replace(marker, original)
+    return content

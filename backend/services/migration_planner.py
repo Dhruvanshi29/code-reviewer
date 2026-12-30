@@ -1,10 +1,9 @@
-import os
 from typing import List, Dict, Any
 
 from models import FileEntry
-from services.groq_config import DEFAULT_GROQ_MODEL, client, extract_json_payload
+from services.groq_config import DEFAULT_GROQ_MODEL, USE_MOCK, LLMUnavailableError, client, extract_json_payload
+from services.repo_context import repository_context
 
-USE_MOCK = os.getenv("USE_MOCK", "true").lower() == "true"
 
 class MigrationPlannerEngine:
     @staticmethod
@@ -30,6 +29,9 @@ class MigrationPlannerEngine:
 You are an AI Migration Planner. Create a structured migration plan for the following goal:
 Goal: {migration_goal}
 
+Base the answer on this repository. Name only files that exist in it, and say so if the request does not apply to it.
+{repository_context(files)}
+
 Respond ONLY with a valid JSON object matching this schema:
 {{
     "affected_files": ["string"],
@@ -50,8 +52,10 @@ Respond ONLY with a valid JSON object matching this schema:
             content = response.choices[0].message.content or "{}"
             result = extract_json_payload(content)
             if not result:
-                raise ValueError("Empty or invalid JSON returned")
+                raise LLMUnavailableError("The AI returned an unreadable response. Please try again.")
             return result
+        except LLMUnavailableError:
+            raise
         except Exception as e:
             print(f"Error in migration planner engine: {e}")
             return {
