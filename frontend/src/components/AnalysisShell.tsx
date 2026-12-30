@@ -83,7 +83,15 @@ export default function AnalysisShell({ children, sample, needsFiles = false }: 
   )
 }
 
+/** Loading line that goes away when a request fails; the shell shows the error. */
 export function AnalysisLoading({ label }: { label: string }) {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const onError = () => setFailed(true)
+    window.addEventListener(API_ERROR_EVENT, onError)
+    return () => window.removeEventListener(API_ERROR_EVENT, onError)
+  }, [])
+  if (failed) return null
   return (
     <div role="status" className="flex items-center justify-center gap-3 py-20 text-sm text-neutral-400">
       <span className="h-3 w-3 animate-pulse rounded-full bg-indigo-400" aria-hidden="true" />

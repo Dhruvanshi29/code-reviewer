@@ -158,7 +158,7 @@ export default function AppPage() {
       const result = parseReviewResponse(raw)
 
       setReview(result)
-      addToHistory({
+      if (result.engine !== 'static') addToHistory({
         id: crypto.randomUUID(),
         language,
         score: result.overall_score,
@@ -534,7 +534,8 @@ export default function AppPage() {
                       <p className="text-xs font-semibold mb-2 text-gray-400">Summary</p>
                       <p className="text-sm text-gray-300">{review.summary}</p>
                     </div>
-                    <ScoreCards scores={review.scores} overallScore={review.overall_score} />
+                    {/* A handful of pattern checks cannot justify a quality score. */}
+                    {review.engine !== 'static' && <ScoreCards scores={review.scores} overallScore={review.overall_score} />}
                     <IssuesList onIssueClick={handleIssueClick} onFixReady={() => setMobileView('code')} />
                   </motion.div>
                 )}
