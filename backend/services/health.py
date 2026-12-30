@@ -5,14 +5,17 @@ importing FastAPI's route registry.
 """
 from __future__ import annotations
 
+import logging
 import os
 import time
 from typing import Any
 
 from sqlalchemy import text
 
-from platform_db import engine
+from platform_db import USING_FALLBACK, engine
 from services.groq_config import llm_status
+
+logger = logging.getLogger("codespectra.health")
 
 
 def _check_database(timeout_s: float = 2.0) -> dict[str, Any]:
@@ -20,9 +23,13 @@ def _check_database(timeout_s: float = 2.0) -> dict[str, Any]:
     try:
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
+        if USING_FALLBACK:
+            return {"status": "degraded", "error": "DATABASE_URL is unreachable. Using temporary storage that is cleared on restart."}
         return {"status": "ok", "latency_ms": round((time.perf_counter() - start) * 1000, 2)}
-    except Exception as exc:
-        return {"status": "degraded", "error": str(exc)[:200]}
+    except Exception:
+        # The page is public, so connection details go to the log only.
+        logger.exception("database health check failed")
+        return {"status": "degraded", "error": "The database is unreachable. See the server log."}
 
 
 def _check_llm() -> dict[str, Any]:

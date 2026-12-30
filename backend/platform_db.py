@@ -1,22 +1,53 @@
+import logging
 import os
+import time
 from contextlib import contextmanager
 from typing import Generator
 
-from sqlalchemy import create_engine
+from sqlalchemy import Engine, create_engine
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, declarative_base, sessionmaker
 
 
-_raw_db_url = os.getenv("DATABASE_URL", "sqlite:///./codespectra_platform.db")
-# Supabase / Render provide postgres:// but SQLAlchemy requires postgresql://
-DATABASE_URL = _raw_db_url.replace("postgres://", "postgresql://", 1)
+logger = logging.getLogger("codespectra.db")
 
-engine = create_engine(
-    DATABASE_URL,
-    future=True,
-    pool_pre_ping=True,
-    pool_recycle=1800,
-    connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
-)
+LOCAL_DATABASE_URL = "sqlite:///./codespectra_platform.db"
+
+
+def _connect(url: str) -> Engine:
+    return create_engine(
+        url,
+        future=True,
+        pool_pre_ping=True,
+        pool_recycle=1800,
+        connect_args={"check_same_thread": False} if url.startswith("sqlite") else {"connect_timeout": 10},
+    )
+
+
+def open_database(url: str) -> tuple[Engine, bool]:
+    """Return an engine, and whether it is the temporary local fallback.
+
+    When the configured server cannot be reached at startup, the app keeps
+    working on a local file. Data written there is lost on the next restart.
+    """
+    # Supabase / Render provide postgres:// but SQLAlchemy requires postgresql://
+    url = url.replace("postgres://", "postgresql://", 1)
+    configured = _connect(url)
+    if url.startswith("sqlite"):
+        return configured, False
+    for attempt in range(3):
+        try:
+            with configured.connect():
+                return configured, False
+        except OperationalError as exc:
+            logger.warning("database connection attempt %s failed: %s", attempt + 1, exc.orig)
+            time.sleep(attempt)
+    logger.error("DATABASE_URL is unreachable; using temporary local storage until the next restart")
+    configured.dispose()
+    return _connect(LOCAL_DATABASE_URL), True
+
+
+engine, USING_FALLBACK = open_database(os.getenv("DATABASE_URL") or LOCAL_DATABASE_URL)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
 Base = declarative_base()
 

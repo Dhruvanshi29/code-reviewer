@@ -248,3 +248,20 @@ def test_goal_driven_engines_see_the_files(monkeypatch):
         run("Split the billing code", files)
     assert len(seen) == 3
     assert all("billing/invoice.py" in p and "TAX = 0.2" in p for p in seen)
+
+
+def test_unreachable_database_uses_temporary_storage(monkeypatch):
+    import platform_db
+
+    monkeypatch.setattr(platform_db.time, "sleep", lambda _s: None)
+    engine, fallback = platform_db.open_database("postgres://u:p@127.0.0.1:1/gone")
+    assert fallback and engine.dialect.name == "sqlite"
+    engine, fallback = platform_db.open_database("sqlite://")
+    assert not fallback
+
+
+def test_cors_origin_trailing_slash_is_ignored(monkeypatch):
+    from app_config import AppSettings
+
+    monkeypatch.setenv("CORS_ORIGINS", "https://app.example.com/, http://localhost:5173")
+    assert AppSettings().cors_origins == ["https://app.example.com", "http://localhost:5173"]

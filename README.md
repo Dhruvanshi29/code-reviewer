@@ -44,7 +44,7 @@ cd frontend && npm run lint && npm run build
 | --- | --- |
 | `NVIDIA_API_KEY` or `GROQ_API_KEY` | One working key. If both are set, the second takes over when the first fails. |
 | `CORS_ORIGINS` | The frontend URL |
-| `DATABASE_URL` | Postgres URL. Without it, history is lost on each restart. |
+| `DATABASE_URL` | Postgres URL. If missing or unreachable, the app uses temporary storage that is cleared on each restart. |
 | `USE_MOCK` | `false`. `true` returns sample data instead of real results. |
 
 All settings are described in [backend/.env.example](backend/.env.example).
