@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import Callable
+from typing import Any, Callable
 
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 
 from platform_db import session_scope
@@ -50,37 +53,43 @@ def get_job_status(job_id: str):
         return serialize_job(record)
 
 
-def stream_job(job_id: str) -> StreamingResponse:
-    # Cap the total lifetime of a stream so a stuck job cannot keep an SSE
-    # connection (and its DB session churn) open indefinitely.
-    MAX_STREAM_SECONDS = 60 * 60  # 1 hour
+def stream_updates(fetch: Callable[[], Any], finished: set[str], missing: str) -> StreamingResponse:
+    """Send `fetch()` to the browser each time it changes, until it finishes.
+
+    Async, so an open stream waits without holding one of the server's few
+    worker threads. Otherwise a few dozen idle streams block every request.
+    """
+    MAX_STREAM_SECONDS = 60 * 60
     HEARTBEAT_SECONDS = 15
     POLL_SECONDS = 0.5
 
-    def event_stream():
-        started = time.monotonic()
+    async def event_stream():
+        started = last_sent = time.monotonic()
         last_payload = None
-        last_heartbeat = started
         while True:
             if time.monotonic() - started > MAX_STREAM_SECONDS:
                 yield "event: error\ndata: {\"message\":\"stream timeout\"}\n\n"
                 break
-            status = get_job_status(job_id)
-            if status is None:
-                yield "event: error\ndata: {\"message\":\"job not found\"}\n\n"
+            state = await run_in_threadpool(fetch)
+            if state is None:
+                yield f"event: error\ndata: {json.dumps({'message': missing})}\n\n"
                 break
-            payload = status.model_dump_json()
+            payload = state.model_dump_json()
             if payload != last_payload:
                 yield f"data: {payload}\n\n"
                 last_payload = payload
-                last_heartbeat = time.monotonic()
-            elif time.monotonic() - last_heartbeat > HEARTBEAT_SECONDS:
+                last_sent = time.monotonic()
+            elif time.monotonic() - last_sent > HEARTBEAT_SECONDS:
                 # Keep intermediaries (proxies, LBs) from closing an idle SSE.
                 yield ": keep-alive\n\n"
-                last_heartbeat = time.monotonic()
-            if status.status in {"completed", "failed"}:
+                last_sent = time.monotonic()
+            if state.status in finished:
                 break
-            time.sleep(POLL_SECONDS)
+            await asyncio.sleep(POLL_SECONDS)
         yield "data: [DONE]\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+def stream_job(job_id: str) -> StreamingResponse:
+    return stream_updates(lambda: get_job_status(job_id), {"completed", "failed"}, "job not found")

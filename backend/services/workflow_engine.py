@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-import time
-
 from fastapi.responses import StreamingResponse
 
 from models import FileEntry
 from platform_db import session_scope
 from services.patch_verifier import verify_patch_safety
-from services.job_service import submit_job
+from services.job_service import stream_updates, submit_job
 from services.platform_persistence import (
     add_workflow_step,
     create_workflow,
@@ -179,20 +177,4 @@ def get_workflow_response(workflow_id: str):
 
 
 def stream_workflow(workflow_id: str) -> StreamingResponse:
-    def event_stream():
-        last_payload = None
-        while True:
-            response = get_workflow_response(workflow_id)
-            if response is None:
-                yield "event: error\ndata: {\"message\":\"workflow not found\"}\n\n"
-                break
-            payload = response.model_dump_json()
-            if payload != last_payload:
-                yield f"data: {payload}\n\n"
-                last_payload = payload
-            if response.status in TERMINAL_WORKFLOW_STATUSES:
-                break
-            time.sleep(0.5)
-        yield "data: [DONE]\n\n"
-
-    return StreamingResponse(event_stream(), media_type="text/event-stream")
+    return stream_updates(lambda: get_workflow_response(workflow_id), TERMINAL_WORKFLOW_STATUSES, "workflow not found")
