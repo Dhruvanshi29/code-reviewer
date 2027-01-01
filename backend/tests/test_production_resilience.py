@@ -265,3 +265,13 @@ def test_cors_origin_trailing_slash_is_ignored(monkeypatch):
 
     monkeypatch.setenv("CORS_ORIGINS", "https://app.example.com/, http://localhost:5173")
     assert AppSettings().cors_origins == ["https://app.example.com", "http://localhost:5173"]
+
+
+@pytest.mark.parametrize("pasted", ['"nvapi-abc"', "NVIDIA_API_KEY=nvapi-abc", " 'nvapi-abc'\n", 'NVIDIA_API_KEY="nvapi-abc"'])
+def test_pasted_key_is_cleaned(monkeypatch, pasted):
+    for name in ("NVIDIA", "LLM", "GROQ"):
+        for suffix in ("API_KEY", "BASE_URL", "MODEL"):
+            monkeypatch.delenv(f"{name}_{suffix}", raising=False)
+    monkeypatch.setenv("NVIDIA_API_KEY", pasted)
+    (provider,) = groq_config.load_providers()
+    assert (provider.api_key, provider.base_url) == ("nvapi-abc", NVIDIA_URL)

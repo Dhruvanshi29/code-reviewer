@@ -51,7 +51,8 @@ class LLMUnavailableError(RuntimeError):
 
 
 def _env(name: str) -> str:
-    value = (os.getenv(name) or "").strip()
+    # Dashboards keep pasted text as is, so drop a `NAME=` prefix and quotes.
+    value = (os.getenv(name) or "").strip().removeprefix(f"{name}=").strip("\"' ")
     placeholder = value.lower().startswith(("your-", "mock-", "changeme"))
     return "" if placeholder else value
 
