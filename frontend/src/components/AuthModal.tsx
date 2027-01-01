@@ -96,6 +96,12 @@ export default function AuthModal({ isOpen, onClose }: Props) {
           </div>
         )}
 
+        {mode === 'signup' && (
+          <p className="text-sm text-neutral-400">
+            Read the <a href="/privacy" target="_blank" className={link}>privacy policy</a> and <a href="/terms" target="_blank" className={link}>terms</a>.
+          </p>
+        )}
+
         {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
         {message && <p role="status" className="text-sm text-emerald-300">{message}</p>}
 

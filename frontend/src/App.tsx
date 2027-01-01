@@ -35,6 +35,8 @@ const WorkflowPage = lazy(() => import('./pages/WorkflowPage'))
 const KnowledgeGraphExplorer = lazy(() => import('./pages/KnowledgeGraphExplorer'))
 const SemanticRepoSearch = lazy(() => import('./pages/SemanticRepoSearch'))
 const AdminAuditPage = lazy(() => import('./pages/AdminAuditPage'))
+const PrivacyPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.PrivacyPage })))
+const TermsPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.TermsPage })))
 
 function RouteFallback() {
   return (
@@ -86,6 +88,8 @@ export default function App() {
             <Route path="/knowledge-graph" element={<AnalysisShell needsFiles><KnowledgeGraphExplorer /></AnalysisShell>} />
             <Route path="/repo-search" element={<AnalysisShell needsFiles><SemanticRepoSearch /></AnalysisShell>} />
             <Route path="/admin/audit" element={<AnalysisShell><AdminAuditPage /></AnalysisShell>} />
+            <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/terms" element={<TermsPage />} />
             <Route
               path="*"
               element={

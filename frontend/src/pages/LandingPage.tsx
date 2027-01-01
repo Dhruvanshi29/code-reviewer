@@ -122,8 +122,8 @@ export default function LandingPage() {
         <section id="your-code" className="scroll-mt-20 border-t border-neutral-800 py-12 md:py-16">
           <h2 className="text-2xl font-bold text-white md:text-3xl">What happens to your code</h2>
           <div className="mt-4 max-w-prose space-y-3 text-neutral-300">
-            <p>To review it, your code goes to our server and on to an AI model hosted by NVIDIA. The server can keep analysis results, and the details of requests that fail, so problems can be traced.</p>
-            <p>Your draft, imported files and review history are saved in this browser. Clear them from the editor at any time.</p>
+            <p>To review it, your code goes to our server and on to an AI model hosted by NVIDIA. Our server keeps analysis results, the files you run a workflow on, and details of some requests that fail.</p>
+            <p>Your draft, imported files and review history are saved in this browser. If you sign in, your review history is also saved to your account. The <Link to="/privacy" className={textLink}>privacy policy</Link> has the details.</p>
             <p>Leave out passwords and keys, and only send code you are allowed to share. AI notes can be wrong, so read each fix before you accept it.</p>
           </div>
         </section>
@@ -132,7 +132,9 @@ export default function LandingPage() {
       <footer className="border-t border-neutral-800">
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-8 text-sm text-neutral-300 sm:flex-row sm:items-center sm:justify-between md:px-6">
           <p>CodeSpectra AI is free and has no paid plans.</p>
-          <p className="flex gap-6">
+          <p className="flex flex-wrap gap-x-6">
+            <Link to="/privacy" className={`tap inline-flex items-center ${textLink}`}>Privacy</Link>
+            <Link to="/terms" className={`tap inline-flex items-center ${textLink}`}>Terms</Link>
             <a href={REPO} target="_blank" rel="noopener noreferrer" className={`tap inline-flex items-center ${textLink}`}>Source on GitHub</a>
             <a href={`${REPO}/issues`} target="_blank" rel="noopener noreferrer" className={`tap inline-flex items-center ${textLink}`}>Report a problem</a>
           </p>
