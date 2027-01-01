@@ -663,7 +663,7 @@ export interface SemanticSearchResponse {
 
 export const runSecurityScan = async (files: Array<{ name: string; content: string }>, policies: SecurityPolicy[] = [], asyncRun = true): Promise<SecurityScanResponse | JobStatusResponse> => {
   const { data } = await api.post('/platform/security/scan', {
-    repository_key: 'frontend-session',
+    repository_key: clientKey(),
     files,
     policies,
     async_run: asyncRun,
@@ -673,7 +673,7 @@ export const runSecurityScan = async (files: Array<{ name: string; content: stri
 
 export const getSecurityOverview = async (files: Array<{ name: string; content: string }>, policies: SecurityPolicy[] = []): Promise<SecurityScanResponse> => {
   const { data } = await api.post('/platform/security/overview', {
-    repository_key: 'frontend-session',
+    repository_key: clientKey(),
     files,
     policies,
   })
@@ -682,7 +682,7 @@ export const getSecurityOverview = async (files: Array<{ name: string; content: 
 
 export const buildKnowledgeGraph = async (files: Array<{ name: string; content: string }>, repositoryUrl = ''): Promise<KnowledgeGraphResponse> => {
   const { data } = await api.post('/platform/knowledge-graph/build', {
-    repository_key: 'frontend-session',
+    repository_key: clientKey(),
     repository_url: repositoryUrl || undefined,
     files,
   })
@@ -691,14 +691,14 @@ export const buildKnowledgeGraph = async (files: Array<{ name: string; content: 
 
 export const getKnowledgeGraph = async (): Promise<KnowledgeGraphResponse> => {
   const { data } = await api.get('/platform/knowledge-graph', {
-    params: { repository_key: 'frontend-session' },
+    params: { repository_key: clientKey() },
   })
   return data
 }
 
 export const searchRepository = async (query: string, files: Array<{ name: string; content: string }>, topK = 8): Promise<SemanticSearchResponse> => {
   const { data } = await api.post('/platform/repo-search', {
-    repository_key: 'frontend-session',
+    repository_key: clientKey(),
     query,
     files,
     top_k: topK,
@@ -708,7 +708,7 @@ export const searchRepository = async (query: string, files: Array<{ name: strin
 
 export const evaluatePolicies = async (files: Array<{ name: string; content: string }>, policies: SecurityPolicy[]): Promise<PolicyEvaluationResult[]> => {
   const { data } = await api.post('/platform/security/policies/evaluate', {
-    repository_key: 'frontend-session',
+    repository_key: clientKey(),
     files,
     policies,
   })
@@ -717,7 +717,7 @@ export const evaluatePolicies = async (files: Array<{ name: string; content: str
 
 export const submitAsyncAnalysis = async (files: Array<{ name: string; content: string }>): Promise<JobStatusResponse> => {
   const { data } = await api.post('/platform/analysis/submit', {
-    repository_key: 'frontend-session',
+    repository_key: clientKey(),
     files,
     analysis_type: 'security_scan',
   })
@@ -730,12 +730,12 @@ export const getJobStatus = async (jobId: string): Promise<JobStatusResponse> =>
 }
 
 export const getWorkflow = async (workflowId: string): Promise<WorkflowResponse> => {
-  const { data } = await api.get(`/platform/workflows/${workflowId}`)
+  const { data } = await api.get(`/platform/workflows/${workflowId}`, { params: { repository_key: clientKey() } })
   return data
 }
 
-/** A random id kept in this browser, so a visitor sees only their own runs. */
-const clientKey = (): string => {
+/** A random id kept in this browser, so a visitor sees only their own work. */
+export const clientKey = (): string => {
   const existing = localStorage.getItem('cs_client')
   if (existing) return existing
   const value = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -778,7 +778,7 @@ export const approveWorkflow = async (workflowId: string, approved: boolean, com
     approved,
     approver: 'frontend-user',
     comment,
-  })
+  }, { params: { repository_key: clientKey() } })
   return data
 }
 
@@ -787,7 +787,7 @@ export const retryWorkflow = async (workflowId: string, comment = '', asyncRun =
     approver: 'frontend-user',
     comment,
     async_run: asyncRun,
-  })
+  }, { params: { repository_key: clientKey() } })
   return data
 }
 
@@ -796,7 +796,7 @@ export const resumeWorkflow = async (workflowId: string, comment = '', asyncRun 
     approver: 'frontend-user',
     comment,
     async_run: asyncRun,
-  })
+  }, { params: { repository_key: clientKey() } })
   return data
 }
 

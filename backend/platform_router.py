@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from platform_db import get_db
+from platform_db import get_db, session_scope
 from platform_schemas import (
     AnalysisChangeSet,
     AnalysisRequest,
@@ -34,6 +34,7 @@ from services.platform_persistence import (
     get_latest_semantic_index,
     get_latest_snapshot,
     get_snapshot_by_key,
+    get_workflow,
     list_workflows,
     save_policy_results,
     save_knowledge_graph,
@@ -276,8 +277,17 @@ def workflows_start(request: WorkflowStartRequest):
     return response
 
 
+def owned_workflow(workflow_id: str, repository_key: str = Query(...)) -> str:
+    """A run's id is in its page address, so the id alone must not open it."""
+    with session_scope() as session:
+        workflow = get_workflow(session, workflow_id)
+        if workflow is None or workflow.repository_key != repository_key:
+            raise HTTPException(status_code=404, detail="Workflow not found")
+    return workflow_id
+
+
 @router.get("/workflows/{workflow_id}", response_model=WorkflowResponse)
-def workflows_get(workflow_id: str):
+def workflows_get(workflow_id: str = Depends(owned_workflow)):
     response = get_workflow_response(workflow_id)
     if response is None:
         raise HTTPException(status_code=404, detail="Workflow not found")
@@ -311,14 +321,14 @@ def workflows_list(
 
 
 @router.get("/workflows/{workflow_id}/stream")
-def workflows_stream(workflow_id: str):
+def workflows_stream(workflow_id: str = Depends(owned_workflow)):
     return stream_workflow(workflow_id)
 
 
 @router.post("/workflows/{workflow_id}/approve", response_model=WorkflowResponse, summary="Approve or reject a workflow")
 def workflows_approve(
-    workflow_id: str,
     request: WorkflowApprovalRequest,
+    workflow_id: str = Depends(owned_workflow),
     principal: Principal = Depends(get_principal),
 ):
     approve_workflow(workflow_id, request.approved, request.approver, request.comment)
@@ -337,7 +347,7 @@ def workflows_approve(
 
 
 @router.post("/workflows/{workflow_id}/retry", response_model=WorkflowResponse, status_code=202)
-def workflows_retry(workflow_id: str, request: WorkflowRerunRequest):
+def workflows_retry(request: WorkflowRerunRequest, workflow_id: str = Depends(owned_workflow)):
     try:
         new_workflow_id = rerun_workflow(workflow_id, "retry", request.approver, request.comment, request.async_run)
     except ValueError as exc:
@@ -349,7 +359,7 @@ def workflows_retry(workflow_id: str, request: WorkflowRerunRequest):
 
 
 @router.post("/workflows/{workflow_id}/resume", response_model=WorkflowResponse, status_code=202)
-def workflows_resume(workflow_id: str, request: WorkflowRerunRequest):
+def workflows_resume(request: WorkflowRerunRequest, workflow_id: str = Depends(owned_workflow)):
     try:
         new_workflow_id = rerun_workflow(workflow_id, "resume", request.approver, request.comment, request.async_run)
     except ValueError as exc:

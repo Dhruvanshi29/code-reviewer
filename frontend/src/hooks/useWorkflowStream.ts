@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 
-import { API_BASE_URL, type WorkflowResponse } from '../api/reviewApi'
+import { API_BASE_URL, clientKey, type WorkflowResponse } from '../api/reviewApi'
 
 const MAX_RECONNECT_ATTEMPTS = 5
 const BASE_RECONNECT_DELAY_MS = 1000
@@ -21,7 +21,7 @@ export function useWorkflowStream(
 
     const connect = () => {
       if (cancelled) return
-      stream = new EventSource(`${API_BASE_URL}/platform/workflows/${workflowId}/stream`)
+      stream = new EventSource(`${API_BASE_URL}/platform/workflows/${workflowId}/stream?repository_key=${encodeURIComponent(clientKey())}`)
 
       stream.onmessage = (event) => {
         if (event.data === '[DONE]') {
