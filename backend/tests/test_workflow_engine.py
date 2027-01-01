@@ -100,9 +100,11 @@ def test_workflow_list_returns_recent_runs(client, sample_files):
             "async_run": False,
         },
     )
-    listing = client.get("/platform/workflows")
+    listing = client.get("/platform/workflows", params={"repository_key": "repo-a"})
     assert listing.status_code == 200
     assert listing.json()["workflows"]
+    # A listing with no key must not leak other visitors' runs.
+    assert client.get("/platform/workflows").json()["workflows"] == []
 
 
 def test_workflow_list_supports_filters(client, sample_files):
@@ -202,3 +204,21 @@ def test_workflow_stream_returns_sse_payload(client, sample_files):
     assert stream_response.status_code == 200
     assert '"workflow_type":"pr_review_swarm"' in stream_response.text
     assert "[DONE]" in stream_response.text
+
+
+def test_workflow_response_hides_loaded_source(client, sample_files):
+    start = client.post(
+        "/platform/workflows/start",
+        json={
+            "workflow_type": "pr_review_swarm",
+            "repository_key": "repo-secret",
+            "files": [file.model_dump() for file in sample_files],
+            "context": {},
+            "async_run": False,
+        },
+    )
+    payload = start.json()
+    blob = __import__("json").dumps(payload)
+    assert "files" not in payload["context"]
+    assert "files" not in payload["execution_state"]["context"]
+    assert not any(file.content[:40] in blob for file in sample_files if file.content)

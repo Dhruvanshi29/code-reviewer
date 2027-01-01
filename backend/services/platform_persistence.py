@@ -308,6 +308,8 @@ def serialize_workflow(record: WorkflowRunRecord, step_records: list[WorkflowSte
         )
         for step in step_records
     ]
+    # The run's context carries the loaded source files; never hand those back.
+    safe_context = {k: v for k, v in (record.context or {}).items() if k not in {"files", "patch"}}
     return WorkflowResponse(
         id=record.id,
         workflow_type=record.workflow_type,
@@ -319,9 +321,9 @@ def serialize_workflow(record: WorkflowRunRecord, step_records: list[WorkflowSte
             status=record.status,
             current_step_index=current_step.order_index if current_step else 0,
             requires_approval=record.requires_approval,
-            context=record.context or {},
+            context=safe_context,
         ),
-        context=record.context or {},
+        context=safe_context,
         result=record.result or {},
         steps=steps,
         created_at=record.created_at,

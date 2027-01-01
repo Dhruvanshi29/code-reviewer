@@ -734,6 +734,15 @@ export const getWorkflow = async (workflowId: string): Promise<WorkflowResponse>
   return data
 }
 
+/** A random id kept in this browser, so a visitor sees only their own runs. */
+const clientKey = (): string => {
+  const existing = localStorage.getItem('cs_client')
+  if (existing) return existing
+  const value = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  localStorage.setItem('cs_client', value)
+  return value
+}
+
 export const listWorkflows = async (filters: {
   workflowType?: WorkflowType
   status?: WorkflowStatus
@@ -746,7 +755,7 @@ export const listWorkflows = async (filters: {
       workflow_type: filters.workflowType,
       status: filters.status,
       search: filters.search,
-      repository_key: filters.repositoryKey,
+      repository_key: filters.repositoryKey ?? clientKey(),
       limit: filters.limit,
     },
   })
@@ -756,7 +765,7 @@ export const listWorkflows = async (filters: {
 export const startWorkflow = async (workflowType: WorkflowType, files: Array<{ name: string; content: string }>, context: Record<string, unknown> = {}, asyncRun = true): Promise<WorkflowResponse> => {
   const { data } = await api.post('/platform/workflows/start', {
     workflow_type: workflowType,
-    repository_key: 'frontend-session',
+    repository_key: clientKey(),
     files,
     context,
     async_run: asyncRun,

@@ -294,6 +294,9 @@ def workflows_list(
     repository_key: str | None = None,
     session: Session = Depends(get_db),
 ):
+    # Without a key every visitor would see every visitor's runs, so scope to it.
+    if not repository_key:
+        return WorkflowListResponse(workflows=[])
     records = list_workflows(
         session,
         limit=limit + offset,
