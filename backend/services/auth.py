@@ -37,6 +37,16 @@ SUPABASE_JWT_ISSUER = os.getenv("SUPABASE_JWT_ISSUER", "")
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
+# Open even when AUTH_REQUIRED is on: the host's health check has no token.
+_PUBLIC_PATHS = {"/", "/health", "/health/deep"}
+
+
+def _is_public(request: Request) -> bool:
+    # Browsers cannot send a token on an EventSource, so progress streams rely on
+    # their unguessable id. They only read, and never start AI work.
+    path = request.url.path
+    return path in _PUBLIC_PATHS or (request.method == "GET" and path.endswith("/stream"))
+
 _jwks_client: Optional["PyJWKClient"] = None
 if _HAS_PYJWT and SUPABASE_JWKS_URL:
     try:
@@ -124,7 +134,7 @@ async def get_principal(
     keep working."""
     token = credentials.credentials if credentials else request.headers.get("x-api-key")
     if not token:
-        if AUTH_REQUIRED:
+        if AUTH_REQUIRED and not _is_public(request):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Missing bearer token",
@@ -140,7 +150,7 @@ async def get_principal(
     try:
         principal = _verify_supabase_jwt(token)
     except HTTPException:
-        if AUTH_REQUIRED:
+        if AUTH_REQUIRED and not _is_public(request):
             raise
         # Best-effort identity for audit log even when we can't verify.
         try:

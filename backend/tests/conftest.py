@@ -15,6 +15,7 @@ if str(BACKEND_DIR) not in sys.path:
 os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB_PATH.as_posix()}"
 os.environ["GROQ_API_KEY"] = "mock-key-replace-with-real"
 os.environ["USE_MOCK"] = "true"
+os.environ["RATE_LIMIT_PER_MINUTE"] = "10000"  # one client sends every test
 
 if TEST_DB_PATH.exists():
     TEST_DB_PATH.unlink()

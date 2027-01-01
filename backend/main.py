@@ -192,6 +192,8 @@ app = FastAPI(
     description="AI-powered code review platform",
     version="2.0.0",
     lifespan=None,  # replaced below after init_platform_db is defined
+    # On every route, so a new one cannot forget it. Only rejects when AUTH_REQUIRED is on.
+    dependencies=[Depends(get_principal)],
 )
 
 
