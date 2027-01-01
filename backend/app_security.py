@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from starlette.middleware.base import BaseHTTPMiddleware
 
 
+# Checked against scope["path"]: request.url is built from the caller's Host header.
 # Bypass rate-limit for docs, health, and CORS preflight only.
 _RATE_LIMIT_BYPASS_PATHS = {"/docs", "/redoc", "/openapi.json", "/health", "/health/deep", "/metrics"}
 
@@ -72,6 +73,40 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 
+class BodySizeLimitMiddleware:
+    """Refuse an oversized request before it is parsed or stored."""
+
+    def __init__(self, app, max_bytes: int):
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] in ("GET", "HEAD", "OPTIONS"):
+            return await self.app(scope, receive, send)
+        # Counted as it arrives: Content-Length can be missing.
+        body, more = bytearray(), True
+        while more:
+            message = await receive()
+            if message["type"] != "http.request":
+                return
+            body += message.get("body", b"")
+            more = message.get("more_body", False)
+            if len(body) > self.max_bytes:
+                response = JSONResponse(status_code=413, content={"detail": "The request is too large."})
+                return await response(scope, receive, send)
+
+        sent = False
+
+        async def replay():
+            nonlocal sent
+            if sent:
+                return await receive()
+            sent = True
+            return {"type": "http.request", "body": bytes(body), "more_body": False}
+
+        await self.app(scope, replay, send)
+
+
 class RequestIDMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next: Callable):
         rid = request.headers.get("X-Request-ID") or uuid.uuid4().hex
@@ -106,7 +141,7 @@ class InMemoryRateLimiter(BaseHTTPMiddleware):
         self._max_buckets = 10_000
 
     async def dispatch(self, request: Request, call_next: Callable):
-        if request.method == "OPTIONS" or request.url.path in _RATE_LIMIT_BYPASS_PATHS:
+        if request.method == "OPTIONS" or request.scope["path"] in _RATE_LIMIT_BYPASS_PATHS:
             return await call_next(request)
         client_key = _client_identity(request)
         bucket = self.buckets[client_key]
@@ -141,7 +176,7 @@ def scrub_error_message(message: str) -> str:
 
 
 def validation_exception_response(exc: ValidationError) -> JSONResponse:
-    return JSONResponse(status_code=422, content={"detail": exc.errors()})
+    return JSONResponse(status_code=422, content={"detail": exc.errors(include_context=False, include_input=False, include_url=False)})
 
 
 def http_exception_response(exc: HTTPException) -> JSONResponse:

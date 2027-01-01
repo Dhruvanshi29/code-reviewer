@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 
 from app_config import get_settings
 from app_security import (
+    BodySizeLimitMiddleware,
     InMemoryRateLimiter,
     RequestIDMiddleware,
     SecurityHeadersMiddleware,
@@ -134,6 +135,8 @@ logger = logging.getLogger("codespectra")
 MAX_CODE_BYTES = int(__import__("os").getenv("MAX_CODE_BYTES", "200000"))          # 200 KB
 MAX_FILES = int(__import__("os").getenv("MAX_FILES", "200"))
 MAX_TOTAL_FILE_BYTES = int(__import__("os").getenv("MAX_TOTAL_FILE_BYTES", "2000000"))  # 2 MB
+# Every request, whatever its route. Leaves room for JSON around the 2 MB of files.
+MAX_BODY_BYTES = int(__import__("os").getenv("MAX_BODY_BYTES", "4000000"))
 MAX_CONTEXT_CHARS = int(__import__("os").getenv("MAX_CONTEXT_CHARS", "60000"))
 MAX_CUSTOM_INSTRUCTIONS_BYTES = int(__import__("os").getenv("MAX_CUSTOM_INSTRUCTIONS_BYTES", "8000"))
 
@@ -226,6 +229,7 @@ try:
 except Exception:  # pragma: no cover
     logger.exception("migrations runner failed at startup")
 
+app.add_middleware(BodySizeLimitMiddleware, max_bytes=MAX_BODY_BYTES)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -248,7 +252,8 @@ client = default_llm_client if not USE_MOCK else None
 
 @app.exception_handler(RequestValidationError)
 async def request_validation_handler(_request: Request, exc: RequestValidationError):
-    return JSONResponse(status_code=422, content={"detail": exc.errors()})
+    # Without "ctx" (not always JSON) or "input" (the caller's whole file, sent back).
+    return JSONResponse(status_code=422, content={"detail": [{k: e[k] for k in ("type", "loc", "msg")} for e in exc.errors()]})
 
 
 @app.exception_handler(HTTPException)

@@ -44,7 +44,8 @@ _PUBLIC_PATHS = {"/", "/health", "/health/deep"}
 def _is_public(request: Request) -> bool:
     # Browsers cannot send a token on an EventSource, so progress streams rely on
     # their unguessable id. They only read, and never start AI work.
-    path = request.url.path
+    # scope["path"], not request.url: that one is built from the caller's Host header.
+    path = request.scope["path"]
     return path in _PUBLIC_PATHS or (request.method == "GET" and path.endswith("/stream"))
 
 _jwks_client: Optional["PyJWKClient"] = None

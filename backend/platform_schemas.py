@@ -1,12 +1,33 @@
 from __future__ import annotations
 
+import json
+import os
 from datetime import datetime
-from typing import Any, Dict, List, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator
 
 from models import FileEntry
 
+
+MAX_TOTAL_FILE_BYTES = int(os.getenv("MAX_TOTAL_FILE_BYTES", "2000000"))
+MAX_CONTEXT_BYTES = 200_000
+
+
+def _check_total_size(files: List[FileEntry]) -> List[FileEntry]:
+    if sum(len(f.content.encode("utf-8", errors="ignore")) for f in files) > MAX_TOTAL_FILE_BYTES:
+        raise ValueError(f"The files are too large in total (max {MAX_TOTAL_FILE_BYTES} bytes).")
+    return files
+
+
+def _check_context_size(context: Dict[str, Any]) -> Dict[str, Any]:
+    if len(json.dumps(context)) > MAX_CONTEXT_BYTES:
+        raise ValueError(f"The context is too large (max {MAX_CONTEXT_BYTES} bytes).")
+    return context
+
+
+Files = Annotated[List[FileEntry], Field(max_length=200), AfterValidator(_check_total_size)]
+Context = Annotated[Dict[str, Any], AfterValidator(_check_context_size)]
 
 Severity = Literal["critical", "high", "medium", "low", "info"]
 NodeType = Literal["file", "function", "class", "dependency", "api", "test", "owner"]
@@ -51,7 +72,7 @@ class CommonFinding(BaseModel):
 
 class SecurityScanRequest(BaseModel):
     repository_key: str = "default"
-    files: List[FileEntry] = Field(..., max_length=200)
+    files: Files
     scan_types: List[str] = Field(
         default_factory=lambda: [
             "secret",
@@ -119,7 +140,7 @@ class PolicyEvaluationResult(BaseModel):
 
 class AnalysisRequest(BaseModel):
     repository_key: str = "default"
-    files: List[FileEntry] = Field(..., max_length=200)
+    files: Files
     analysis_type: Literal["security_scan", "repository_analysis"] = "security_scan"
     scan_types: List[str] = Field(default_factory=list)
     policies: List[SecurityPolicy] = Field(default_factory=list)
@@ -146,8 +167,8 @@ class JobStatusResponse(BaseModel):
 class WorkflowStartRequest(BaseModel):
     workflow_type: WorkflowType
     repository_key: str = "default"
-    files: List[FileEntry] = Field(default_factory=list, max_length=200)
-    context: Dict[str, Any] = Field(default_factory=dict)
+    files: Files = Field(default_factory=list)
+    context: Context = Field(default_factory=dict)
     async_run: bool = True
 
 
@@ -211,7 +232,7 @@ class SBOMExportResponse(BaseModel):
 class KnowledgeGraphBuildRequest(BaseModel):
     repository_key: str = "default"
     repository_url: Optional[str] = None
-    files: List[FileEntry] = Field(..., max_length=200)
+    files: Files
 
 
 class KnowledgeGraphNode(BaseModel):
@@ -255,7 +276,7 @@ class KnowledgeGraphResponse(BaseModel):
 class SemanticSearchRequest(BaseModel):
     repository_key: str = "default"
     query: str = Field(..., min_length=2, max_length=2_000)
-    files: List[FileEntry] = Field(default_factory=list, max_length=200)
+    files: Files = Field(default_factory=list)
     top_k: int = Field(default=8, ge=1, le=25)
     repository_url: Optional[str] = None
 
