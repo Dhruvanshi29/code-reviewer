@@ -1,89 +1,28 @@
+/** The editor's blue pencil: blue means "you can act on this". Red, orange,
+ *  amber and green only ever mean severity. Every Tailwind hue used in the app
+ *  resolves to one of these scales, so pages cannot drift apart. */
+const ink = { 50: '#F3F5F8', 100: '#E6EAF0', 200: '#D3DAE3', 300: '#BCC6D3', 400: '#A3AEBD', 500: '#8E9AAB', 600: '#5F6B7C', 700: '#3A4555', 800: '#2A3340', 900: '#1C222C', 950: '#14181F' }
+const pencil = { 50: '#EFF5FF', 100: '#DCE9FF', 200: '#C2D9FF', 300: '#A9C9FF', 400: '#8CB8FF', 500: '#6BA1F5', 600: '#2F62B5', 700: '#274F93', 800: '#203F73', 900: '#1B3257', 950: '#142440' }
+const red = { 50: '#FFF1EF', 100: '#FFE0DD', 200: '#FFC9C4', 300: '#FFA79F', 400: '#FF8A80', 500: '#F0685E', 600: '#B3383A', 700: '#942D30', 800: '#75262A', 900: '#5A2225', 950: '#3A1A1D' }
+const orange = { 50: '#FFF4EA', 100: '#FFE6D0', 200: '#FFD5B3', 300: '#FFC193', 400: '#FFA869', 500: '#EE8D4A', 600: '#9A4F14', 700: '#7E4111', 800: '#683710', 900: '#55300F', 950: '#35200E' }
+const amber = { 50: '#FFF9EA', 100: '#FDEFCB', 200: '#F8DFA8', 300: '#F5D082', 400: '#F0BE5C', 500: '#DDA63C', 600: '#86600D', 700: '#6E4F0D', 800: '#5C430E', 900: '#4C390F', 950: '#31260E' }
+const green = { 50: '#EEF9F3', 100: '#DAF1E4', 200: '#BFE5CF', 300: '#9DD6B6', 400: '#7CC9A2', 500: '#55B083', 600: '#1F7A55', 700: '#1B6446', 800: '#18503A', 900: '#163F2F', 950: '#122A21' }
+
 /** @type {import('tailwindcss').Config} */
 export default {
-  darkMode: 'class',
-  content: [
-    "./index.html",
-    "./src/**/*.{js,ts,jsx,tsx}",
-  ],
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
       fontFamily: {
-        inter: ['Inter', 'sans-serif'],
+        sans: ['"Schibsted Grotesk"', 'system-ui', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
+      fontWeight: { black: '700', extrabold: '700' },
+      borderRadius: { xl: '10px', '2xl': '12px', '3xl': '12px' },
       colors: {
-        primary: {
-          50: '#eef2ff',
-          100: '#e0e7ff',
-          200: '#c7d2fe',
-          300: '#a5b4fc',
-          400: '#818cf8',
-          500: '#6366f1',
-          600: '#4f46e5',
-          700: '#4338ca',
-          800: '#3730a3',
-          900: '#312e81',
-        },
-        violet: {
-          400: '#a78bfa',
-          500: '#8b5cf6',
-          600: '#7c3aed',
-        },
-        cyan: {
-          400: '#22d3ee',
-          500: '#06b6d4',
-        },
-      },
-      screens: {
-        'sm': '640px',
-        'md': '768px',
-        'lg': '1024px',
-        'xl': '1280px',
-        '2xl': '1536px',
-      },
-      animation: {
-        'gradient-x': 'gradient-x 15s ease infinite',
-        'float': 'float 6s ease-in-out infinite',
-        'float-delayed': 'float 6s ease-in-out 2s infinite',
-        'pulse-glow': 'pulse-glow 2s ease-in-out infinite',
-        'slide-up': 'slide-up 0.6s ease-out forwards',
-        'fade-in': 'fade-in 0.4s ease-out forwards',
-        'typing': 'typing 3s steps(30) forwards',
-        'blink': 'blink 0.75s step-end infinite',
-        'score-fill': 'score-fill 1.5s ease-out forwards',
-        'shimmer': 'shimmer 2s infinite',
-      },
-      keyframes: {
-        'gradient-x': {
-          '0%, 100%': { 'background-size': '200% 200%', 'background-position': 'left center' },
-          '50%': { 'background-size': '200% 200%', 'background-position': 'right center' },
-        },
-        'float': {
-          '0%, 100%': { transform: 'translateY(0px)' },
-          '50%': { transform: 'translateY(-12px)' },
-        },
-        'pulse-glow': {
-          '0%, 100%': { 'box-shadow': '0 0 20px rgba(99,102,241,0.4)' },
-          '50%': { 'box-shadow': '0 0 40px rgba(99,102,241,0.8)' },
-        },
-        'slide-up': {
-          '0%': { transform: 'translateY(30px)', opacity: '0' },
-          '100%': { transform: 'translateY(0)', opacity: '1' },
-        },
-        'fade-in': {
-          '0%': { opacity: '0' },
-          '100%': { opacity: '1' },
-        },
-        'score-fill': {
-          '0%': { width: '0%' },
-          '100%': { width: 'var(--target-width)' },
-        },
-        'shimmer': {
-          '0%': { 'background-position': '-200% 0' },
-          '100%': { 'background-position': '200% 0' },
-        },
-      },
-      backdropBlur: {
-        xs: '2px',
+        gray: ink, neutral: ink, slate: ink,
+        primary: pencil, indigo: pencil, blue: pencil, violet: pencil, purple: pencil, cyan: pencil, teal: pencil, sky: pencil, fuchsia: pencil, pink: pencil,
+        red, rose: red, orange, amber, yellow: amber, emerald: green, green,
       },
     },
   },

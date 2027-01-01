@@ -1,7 +1,6 @@
 import axios from 'axios'
 import type { CodeIssue } from '../store/reviewStore'
 import { supabase } from '../lib/supabase'
-import { getErrorMessage } from '../lib/errors'
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
@@ -69,9 +68,6 @@ api.interceptors.response.use(undefined, async (error) => {
   return Promise.reject(error)
 })
 
-/** Fired when a dashboard request fails, so AnalysisShell can show why. */
-export const API_ERROR_EVENT = 'codespectra:api-error'
-
 type ProjectFiles = Array<{ name: string; content: string }>
 const analysisCache = new WeakMap<ProjectFiles, Map<string, Promise<{ data: never }>>>()
 
@@ -84,7 +80,6 @@ function analyze(path: string, body: Record<string, unknown>): Promise<{ data: n
   if (cached) return cached
   const request = api.post<never>(path, body).catch((error: unknown) => {
     if (files) analysisCache.get(files)?.delete(key)
-    window.dispatchEvent(new CustomEvent(API_ERROR_EVENT, { detail: getErrorMessage(error) }))
     throw error
   })
   if (files) {

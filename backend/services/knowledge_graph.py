@@ -179,14 +179,14 @@ def _attach_ast_parents(tree: ast.AST) -> None:
 
 def _extract_script_symbols(file: FileEntry) -> dict[str, Any]:
     imports = [match[0] or match[1] for match in SCRIPT_IMPORT_RE.findall(file.content)]
-    functions = [{"name": name, "line": file.content[: match.start()].count("\n") + 1, "kind": "function"} for match in SCRIPT_FUNCTION_RE.finditer(file.content) for name in [match.group(1)]]
+    functions = [{"name": name, "line": file.content[: match.start(1)].count("\n") + 1, "kind": "function"} for match in SCRIPT_FUNCTION_RE.finditer(file.content) for name in [match.group(1)]]
     functions.extend(
-        {"name": name, "line": file.content[: match.start()].count("\n") + 1, "kind": "function"}
+        {"name": name, "line": file.content[: match.start(1)].count("\n") + 1, "kind": "function"}
         for match in SCRIPT_CONST_FUNCTION_RE.finditer(file.content)
         for name in [match.group(1)]
     )
-    classes = [{"name": match.group(1), "line": file.content[: match.start()].count("\n") + 1} for match in SCRIPT_CLASS_RE.finditer(file.content)]
-    tests = [{"name": match.group(1), "line": file.content[: match.start()].count("\n") + 1, "kind": "test"} for match in SCRIPT_TEST_RE.finditer(file.content)]
+    classes = [{"name": match.group(1), "line": file.content[: match.start(1)].count("\n") + 1} for match in SCRIPT_CLASS_RE.finditer(file.content)]
+    tests = [{"name": match.group(1), "line": file.content[: match.start(1)].count("\n") + 1, "kind": "test"} for match in SCRIPT_TEST_RE.finditer(file.content)]
     apis: list[dict[str, Any]] = []
     for match in re.finditer(r"\b(?:get|post|put|delete|patch)\s*\(\s*['\"](/[^'\"]*)['\"]", file.content, re.IGNORECASE):
         method = re.search(r"(get|post|put|delete|patch)", match.group(0), re.IGNORECASE)
@@ -195,7 +195,7 @@ def _extract_script_symbols(file: FileEntry) -> dict[str, Any]:
         apis.append(
             {
                 "name": f"{method.group(1).upper()} {HTTP_LITERAL_RE.search(match.group(0)).group(1)}",  # type: ignore[union-attr]
-                "line": file.content[: match.start()].count("\n") + 1,
+                "line": file.content[: match.start(1)].count("\n") + 1,
                 "function_name": "",
                 "path": HTTP_LITERAL_RE.search(match.group(0)).group(1),  # type: ignore[union-attr]
             }
@@ -391,7 +391,7 @@ def build_repository_knowledge_graph(repository_key: str, repository_url: str | 
                     type=function_type,
                     name=function["name"],
                     file_path=file.name,
-                    line_start=function_evidence.line_start or function["line"],
+                    line_start=function["line"],
                     line_end=function_evidence.line_end,
                     snippet=function_evidence.snippet,
                     metadata={"kind": function_type},
@@ -438,7 +438,7 @@ def build_repository_knowledge_graph(repository_key: str, repository_url: str | 
                     type="class",
                     name=class_symbol["name"],
                     file_path=file.name,
-                    line_start=class_evidence.line_start or class_symbol["line"],
+                    line_start=class_symbol["line"],
                     line_end=class_evidence.line_end,
                     snippet=class_evidence.snippet,
                     metadata={"kind": "class"},
@@ -474,7 +474,7 @@ def build_repository_knowledge_graph(repository_key: str, repository_url: str | 
                     type="api",
                     name=api_name,
                     file_path=file.name,
-                    line_start=api_evidence.line_start or api["line"],
+                    line_start=api["line"],
                     line_end=api_evidence.line_end,
                     snippet=api_evidence.snippet,
                     metadata={"route_path": api.get("path", "")},

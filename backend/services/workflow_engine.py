@@ -5,7 +5,6 @@ import time
 from fastapi.responses import StreamingResponse
 
 from models import FileEntry
-from agents.orchestrator import run_multi_agent_analysis
 from platform_db import session_scope
 from services.patch_verifier import verify_patch_safety
 from services.job_service import submit_job
@@ -18,14 +17,15 @@ from services.platform_persistence import (
     update_workflow,
     update_workflow_step,
 )
+from services.pr_review import review_files
 from services.release_readiness import ReleaseReadinessEngine
 
 
 WORKFLOW_TEMPLATES = {
     "pr_review_swarm": [
-        ("Collect repository context", False),
-        ("Run review swarm", False),
-        ("Prepare triage summary", False),
+        ("Read the files", False),
+        ("Review the code", False),
+        ("Sum up", False),
     ],
     "auto_fix_verifier": [
         ("Review proposed fix", False),
@@ -150,10 +150,10 @@ def _execute_post_approval(workflow_id: str, files: list[FileEntry], context: di
                 return {"workflow_id": workflow_id, "status": "rejected"}
 
         if workflow.workflow_type == "pr_review_swarm":
-            update_workflow_step(session, steps[1].id, status="completed", details={"agent_count": 5})
-            findings = run_multi_agent_analysis([file.model_dump() for file in effective_files], context, True)
+            findings = review_files(effective_files)
+            update_workflow_step(session, steps[1].id, status="completed", details={"files_read": len(effective_files)})
             update_workflow_step(session, steps[2].id, status="running", details={"findings_count": len(findings)})
-            final_result = {"findings": findings, "summary": f"Collected {len(findings)} swarm findings."}
+            final_result = {"findings": findings, "summary": f"{len(findings)} problem{'' if len(findings) == 1 else 's'} found." if findings else "No problems found."}
         elif workflow.workflow_type == "auto_fix_verifier":
             patch = workflow.context.get("patch") or context.get("patch", "")
             update_workflow_step(session, steps[2].id, status="running", details={"patch_length": len(patch)})

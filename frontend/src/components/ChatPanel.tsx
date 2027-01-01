@@ -1,160 +1,135 @@
-import { useState, useRef, useEffect } from 'react'
-import { Send, Bot, User } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { ArrowUp } from 'lucide-react'
 import { useReviewStore } from '../store/reviewStore'
 import { API_BASE_URL, getApiRequestHeaders } from '../api/reviewApi'
 import MessageText from './MessageText'
 
-interface ChatMessage {
-  role: 'user' | 'assistant'
-  content: string
-}
+const STARTERS = ['What should I fix first?', 'Explain this code in plain words', 'How would I test this?']
 
-interface ChatPanelProps {
-  isGlobalMode?: boolean;
-  intelligence?: Record<string, unknown> | null;
-}
-
-export default function ChatPanel({ isGlobalMode = false, intelligence = null }: ChatPanelProps) {
-  const { code, review, darkMode } = useReviewStore()
-  const greeting = isGlobalMode 
-    ? "Hi! I am your AI Tech Lead. Ask me anything about the repository's architecture, flow, or business logic."
-    : "Hi! I am CodeSpectra AI. You can ask me follow-up questions about this code or the review I just provided."
-  const [messages, setMessages] = useState<ChatMessage[]>([{ role: 'assistant', content: greeting }])
-  const [input, setInput] = useState('')
-  const [isLoading, setIsLoading] = useState(false)
-  const messagesEndRef = useRef<HTMLDivElement>(null)
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+/** Reads a server-sent event stream, calling back with the whole text so far. */
+async function readReply(response: Response, onText: (text: string) => void) {
+  const reader = response.body?.getReader()
+  if (!reader) return
+  const decoder = new TextDecoder()
+  let text = ''
+  let buffer = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return
+    buffer += decoder.decode(value, { stream: true }).replace(/\r/g, '')
+    // Events end with a blank line. Several data: lines in one event are one
+    // piece of text with line breaks.
+    for (let end = buffer.indexOf('\n\n'); end !== -1; end = buffer.indexOf('\n\n')) {
+      const data = buffer.slice(0, end).split('\n')
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).replace(/^ /, ''))
+        .join('\n')
+      buffer = buffer.slice(end + 2)
+      if (data === '[DONE]') return
+      text += data
+    }
+    onText(text)
   }
+}
 
-  useEffect(() => {
-    scrollToBottom()
-  }, [messages])
+export default function ChatPanel() {
+  const { messages, draft, busy, error } = useReviewStore((s) => s.chat)
+  const { code, review, updateChat } = useReviewStore()
+  const endRef = useRef<HTMLDivElement>(null)
 
-  const handleSend = async () => {
-    if (!input.trim() || isLoading) return
+  useEffect(() => { if (messages.length) endRef.current?.scrollIntoView({ block: 'end' }) }, [messages, error])
 
-    const userMessage: ChatMessage = { role: 'user', content: input }
-    setMessages(prev => [...prev, userMessage])
-    setInput('')
-    setIsLoading(true)
-
+  const send = async (text: string) => {
+    if (!text.trim() || busy) return
+    updateChat({ messages: [...messages, { role: 'user', content: text }], draft: '', busy: true, error: null })
     try {
       const response = await fetch(`${API_BASE_URL}/chat`, {
         method: 'POST',
         headers: await getApiRequestHeaders(),
         credentials: 'include',
         body: JSON.stringify({
-          message: userMessage.content,
-          code: isGlobalMode ? "" : code,
-          issues: isGlobalMode ? [] : (review?.issues || []),
-          // Skip the greeting, and stay within the server's history limits.
-          chat_history: messages.slice(1).filter(m => m.content).slice(-20).map(m => ({ ...m, content: m.content.slice(0, 8000) })),
-          intelligence: isGlobalMode ? intelligence : null,
-          is_global_mode: isGlobalMode
-        })
+          message: text,
+          code,
+          issues: review?.issues ?? [],
+          // Stay within the server's history limits.
+          chat_history: messages.slice(-20).map((m) => ({ ...m, content: m.content.slice(0, 8000) })),
+        }),
       })
-
-      if (!response.ok) throw new Error('Network response was not ok')
-
-      const reader = response.body?.getReader()
-      const decoder = new TextDecoder()
-      let assistantMessage = ''
-      let buffer = ''
-      let sawDone = false
-
-      setMessages(prev => [...prev, { role: 'assistant', content: '' }])
-
-      if (reader) {
-        while (!sawDone) {
-          const { done, value } = await reader.read()
-          if (done) break
-          buffer += decoder.decode(value, { stream: true }).replace(/\r/g, '')
-
-          // Events end with a blank line. Several data: lines in one event are
-          // one piece of text with line breaks.
-          let end = buffer.indexOf('\n\n')
-          while (end !== -1) {
-            const data = buffer.slice(0, end).split('\n')
-              .filter((line) => line.startsWith('data:'))
-              .map((line) => line.slice(5).replace(/^ /, ''))
-              .join('\n')
-            buffer = buffer.slice(end + 2)
-            if (data === '[DONE]') {
-              sawDone = true
-              break
-            }
-            assistantMessage += data
-            end = buffer.indexOf('\n\n')
-          }
-          const content = assistantMessage
-          setMessages(prev => [...prev.slice(0, -1), { role: 'assistant', content }])
-        }
-      }
-
-    } catch (error) {
-      console.error(error)
-      setMessages(prev => [...prev, { role: 'assistant', content: 'Sorry, I encountered an error. Please try again.' }])
+      if (!response.ok) throw new Error(String(response.status))
+      let reply = ''
+      await readReply(response, (content) => {
+        reply = content
+        updateChat({ messages: [...messages, { role: 'user', content: text }, { role: 'assistant', content }] })
+      })
+      if (!reply) throw new Error('empty reply')
+    } catch {
+      // Put the question back so it can be sent again.
+      updateChat((chat) => ({
+        messages,
+        draft: chat.draft ? `${text}\n${chat.draft}` : text,
+        error: 'No answer came back. Your question is still in the box below.',
+      }))
     } finally {
-      setIsLoading(false)
+      updateChat({ busy: false })
     }
   }
 
+  const waiting = busy && messages.at(-1)?.role === 'user'
+
   return (
-    <div className="flex flex-col h-full">
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {messages.map((msg, i) => (
-          <div key={i} className={`flex gap-3 ${msg.role === 'user' ? 'flex-row-reverse' : ''}`}>
-            <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${msg.role === 'assistant' ? 'bg-primary-500 text-white' : 'bg-gray-700 text-white'}`}>
-              {msg.role === 'assistant' ? <Bot size={16} /> : <User size={16} />}
-            </div>
-            <div className={`max-w-[85%] min-w-0 rounded-2xl px-4 py-2.5 text-sm ${
-              msg.role === 'user' 
-                ? 'bg-primary-600 text-white' 
-                : darkMode ? 'bg-gray-800 text-gray-200' : 'bg-gray-100 text-gray-800'
-            }`}>
-              <MessageText text={msg.content} />
-            </div>
-          </div>
-        ))}
-        {isLoading && (
-          <div className="flex gap-3">
-            <div className="w-8 h-8 rounded-full bg-primary-500 text-white flex items-center justify-center flex-shrink-0">
-              <Bot size={16} />
-            </div>
-            <div className={`rounded-2xl px-4 py-3 flex items-center gap-1 ${darkMode ? 'bg-gray-800' : 'bg-gray-100'}`}>
-               <span className="w-1.5 h-1.5 rounded-full bg-gray-500 animate-bounce" style={{ animationDelay: '0ms' }} />
-               <span className="w-1.5 h-1.5 rounded-full bg-gray-500 animate-bounce" style={{ animationDelay: '150ms' }} />
-               <span className="w-1.5 h-1.5 rounded-full bg-gray-500 animate-bounce" style={{ animationDelay: '300ms' }} />
+    <div className="flex h-full flex-col">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4" role="log" aria-label="Conversation">
+        {messages.length === 0 && !busy && (
+          <div>
+            <h2 className="text-lg font-bold text-white">Ask about your code</h2>
+            <p className="mt-1 text-sm text-neutral-300">Answers use the code in the editor and your latest review.</p>
+            <div className="mt-4 flex flex-col items-start gap-2">
+              {STARTERS.map((question) => (
+                <button key={question} onClick={() => void send(question)} className="rounded-lg border border-neutral-700 px-3 py-1.5 text-left text-sm text-neutral-200 hover:bg-neutral-800">{question}</button>
+              ))}
             </div>
           </div>
         )}
-        <div ref={messagesEndRef} />
+
+        {messages.map((message, i) => (
+          <div key={i} className={message.role === 'user' ? 'ml-8 rounded-xl bg-neutral-800 px-3.5 py-2.5' : ''}>
+            <p className="sr-only">{message.role === 'user' ? 'You' : 'CodeSpectra'}</p>
+            <div className="text-neutral-100 md:text-sm md:leading-relaxed"><MessageText text={message.content} /></div>
+          </div>
+        ))}
+        {waiting && (
+          <div role="status" className="space-y-2">
+            <span className="sr-only">Writing an answer</span>
+            <div className="skeleton h-4 w-11/12" />
+            <div className="skeleton h-4 w-2/3" />
+          </div>
+        )}
+        {error && (
+          <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-red-900 bg-red-950 p-3 text-sm text-red-200">
+            {error}
+            <button onClick={() => void send(draft)} className="btn-secondary flex-shrink-0 px-3 py-1.5">Retry</button>
+          </div>
+        )}
+        <div ref={endRef} />
       </div>
 
-      <div className={`p-3 border-t ${darkMode ? 'border-gray-800 bg-[#080812]' : 'border-gray-200 bg-white'}`}>
-        <div className={`flex items-center gap-2 rounded-xl pr-1.5 pl-3 py-1.5 border ${darkMode ? 'bg-gray-900 border-gray-700' : 'bg-gray-50 border-gray-200'}`}>
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-            placeholder="Ask about the code..."
-            aria-label="Message"
-            maxLength={8000}
-            className="flex-1 bg-transparent text-sm focus:outline-none"
-          />
-          <button
-            onClick={handleSend}
-            disabled={!input.trim() || isLoading}
-            aria-label="Send"
-            className="w-8 h-8 rounded-lg bg-primary-500 text-white flex items-center justify-center disabled:opacity-50 hover:bg-primary-600 transition-colors"
-          >
-            <Send size={14} />
-          </button>
-        </div>
-      </div>
+      <form onSubmit={(e) => { e.preventDefault(); void send(draft) }} className="flex items-end gap-2 border-t border-neutral-800 p-3">
+        <textarea
+          value={draft}
+          onChange={(e) => updateChat({ draft: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+            e.preventDefault()
+            void send(draft)
+          }}
+          placeholder="Ask a question"
+          aria-label="Your question"
+          rows={Math.min(5, draft.split('\n').length)}
+          maxLength={8000}
+          className="field resize-none"
+        />
+        <button type="submit" disabled={!draft.trim() || busy} aria-label="Send" className="btn-primary px-3"><ArrowUp size={20} aria-hidden="true" /></button>
+      </form>
     </div>
   )
 }

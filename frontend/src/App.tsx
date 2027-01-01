@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, Routes, Route } from 'react-router-dom'
 import ErrorBoundary from './components/ErrorBoundary'
 import CommandPalette from './components/CommandPalette'
 import { ToastProvider } from './lib/toast'
@@ -23,7 +23,6 @@ const BugIntelligenceDashboard = lazy(() => import('./pages/BugIntelligenceDashb
 const TrendAnalysisDashboard = lazy(() => import('./pages/TrendAnalysisDashboard'))
 const TeamAggregationDashboard = lazy(() => import('./pages/TeamAggregationDashboard'))
 const AutoRemediationDashboard = lazy(() => import('./pages/AutoRemediationDashboard'))
-const ExecutiveEngineeringCenter = lazy(() => import('./pages/ExecutiveEngineeringCenter'))
 const EngineeringTimeline = lazy(() => import('./pages/EngineeringTimeline'))
 const RiskHeatmap = lazy(() => import('./pages/RiskHeatmap'))
 const OnboardingDashboard = lazy(() => import('./pages/OnboardingDashboard'))
@@ -32,20 +31,18 @@ const SecurityCommandCenter = lazy(() => import('./pages/SecurityCommandCenter')
 const PolicyStudio = lazy(() => import('./pages/PolicyStudio'))
 const ComplianceOverview = lazy(() => import('./pages/ComplianceOverview'))
 const WorkflowMonitor = lazy(() => import('./pages/WorkflowMonitor'))
-const PRReviewSwarm = lazy(() => import('./pages/PRReviewSwarm'))
-const AutoFixApproval = lazy(() => import('./pages/AutoFixApproval'))
-const ReleaseCaptain = lazy(() => import('./pages/ReleaseCaptain'))
+const WorkflowPage = lazy(() => import('./pages/WorkflowPage'))
 const KnowledgeGraphExplorer = lazy(() => import('./pages/KnowledgeGraphExplorer'))
 const SemanticRepoSearch = lazy(() => import('./pages/SemanticRepoSearch'))
 const AdminAuditPage = lazy(() => import('./pages/AdminAuditPage'))
 
 function RouteFallback() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-300">
-      <div className="flex items-center gap-3">
-        <span className="h-3 w-3 animate-pulse rounded-full bg-emerald-400" aria-hidden="true" />
-        <span>Loading…</span>
-      </div>
+    <div className="mx-auto max-w-6xl space-y-4 px-4 py-20" role="status">
+      <span className="sr-only">Loading</span>
+      <div className="skeleton h-9 w-64" />
+      <div className="skeleton h-4 w-full max-w-lg" />
+      <div className="skeleton h-40" />
     </div>
   )
 }
@@ -74,7 +71,7 @@ export default function App() {
             <Route path="/team-aggregation" element={<AnalysisShell needsFiles sample="Files are not linked to real teams yet, so this team split is an example."><TeamAggregationDashboard /></AnalysisShell>} />
             <Route path="/auto-remediation" element={<AnalysisShell needsFiles><AutoRemediationDashboard /></AnalysisShell>} />
 
-            <Route path="/executive-v2" element={<AnalysisShell><ExecutiveEngineeringCenter /></AnalysisShell>} />
+            <Route path="/executive-v2" element={<Navigate to="/intelligence" replace />} />
             <Route path="/timeline" element={<AnalysisShell sample="The app does not store past scans yet, so this history is an example."><EngineeringTimeline /></AnalysisShell>} />
             <Route path="/heatmap" element={<AnalysisShell needsFiles><RiskHeatmap /></AnalysisShell>} />
             <Route path="/onboarding" element={<AnalysisShell needsFiles><OnboardingDashboard /></AnalysisShell>} />
@@ -83,22 +80,20 @@ export default function App() {
             <Route path="/policy-studio" element={<AnalysisShell needsFiles><PolicyStudio /></AnalysisShell>} />
             <Route path="/compliance" element={<AnalysisShell needsFiles><ComplianceOverview /></AnalysisShell>} />
             <Route path="/workflow-monitor" element={<AnalysisShell><WorkflowMonitor /></AnalysisShell>} />
-            <Route path="/workflow/pr-swarm" element={<AnalysisShell><PRReviewSwarm /></AnalysisShell>} />
-            <Route path="/workflow/autofix" element={<AnalysisShell><AutoFixApproval /></AnalysisShell>} />
-            <Route path="/workflow/release-captain" element={<AnalysisShell><ReleaseCaptain /></AnalysisShell>} />
+            <Route path="/workflow/pr-swarm" element={<AnalysisShell><WorkflowPage key="pr" type="pr_review_swarm" /></AnalysisShell>} />
+            <Route path="/workflow/autofix" element={<AnalysisShell><WorkflowPage key="fix" type="auto_fix_verifier" /></AnalysisShell>} />
+            <Route path="/workflow/release-captain" element={<AnalysisShell><WorkflowPage key="release" type="release_captain" /></AnalysisShell>} />
             <Route path="/knowledge-graph" element={<AnalysisShell needsFiles><KnowledgeGraphExplorer /></AnalysisShell>} />
             <Route path="/repo-search" element={<AnalysisShell needsFiles><SemanticRepoSearch /></AnalysisShell>} />
             <Route path="/admin/audit" element={<AnalysisShell><AdminAuditPage /></AnalysisShell>} />
             <Route
               path="*"
               element={
-                <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-100">
-                  <div className="text-center">
-                    <h1 className="text-3xl font-semibold">404 — page not found</h1>
-                    <p className="mt-2 text-slate-400">That page does not exist.</p>
-                    <a href="/app" className="mt-6 inline-block rounded-xl bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-500">Open the editor</a>
-                  </div>
-                </div>
+                <main className="mx-auto max-w-prose px-4 py-20">
+                  <h1 className="text-3xl font-bold text-white">This page does not exist</h1>
+                  <p className="mt-3 text-neutral-300">The link may be old or mistyped. Your code is still saved in the editor.</p>
+                  <Link to="/app" className="btn-primary tap mt-6">Open the editor</Link>
+                </main>
               }
             />
           </Routes>

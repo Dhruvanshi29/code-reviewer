@@ -24,5 +24,19 @@ export function configureMonaco(): void {
       return new Worker(new URL('../../node_modules/monaco-editor/esm/vs/editor/editor.worker.js', import.meta.url), { type: 'module' })
     },
   }
+  // The same surfaces as the rest of the app (see tailwind.config.js).
+  monaco.editor.defineTheme('codespectra', {
+    base: 'vs-dark',
+    inherit: true,
+    rules: [],
+    colors: {
+      'editor.background': '#14181F',
+      'editorGutter.background': '#14181F',
+      'editor.lineHighlightBorder': '#1C222C',
+      'editorLineNumber.foreground': '#8E9AAB',
+      'editorLineNumber.activeForeground': '#F3F5F8',
+      'editorCursor.foreground': '#8CB8FF',
+    },
+  })
   loader.config({ monaco })
 }

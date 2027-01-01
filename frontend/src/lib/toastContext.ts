@@ -8,6 +8,8 @@ export interface Toast {
   message: string
   variant: ToastVariant
   durationMs: number
+  /** One follow-up, usually Undo. */
+  action?: { label: string; run: () => void }
 }
 
 export interface ToastContextValue {

@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
-import { AlertCircle, ArrowLeft, FlaskConical, FolderOpen } from 'lucide-react'
-import EmptyState from './EmptyState'
-import { API_ERROR_EVENT } from '../api/reviewApi'
+import { useEffect, type ReactNode } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { FlaskConical, Search } from 'lucide-react'
+import Logo from './Logo'
+import { NavMenu, SiteNav } from './SiteNav'
+import { MORE_PAGES, NAV_GROUPS, openSearch } from '../lib/nav'
 import { SAMPLE_PROJECT } from '../lib/sampleProject'
 import { useReviewStore } from '../store/reviewStore'
 
@@ -14,19 +15,20 @@ interface Props {
   needsFiles?: boolean
 }
 
-/** Frame for the dashboards: navigation, a no-project state, and visible errors. */
+const PAGES = [...NAV_GROUPS.flatMap((g) => g.items), ...MORE_PAGES]
+
+/** Frame for the dashboards: navigation, page title and a no-project state. */
 export default function AnalysisShell({ children, sample, needsFiles = false }: Props) {
+  const { pathname } = useLocation()
   const files = useReviewStore((s) => s.files)
   const setFiles = useReviewStore((s) => s.setFiles)
   const openFile = useReviewStore((s) => s.openFile)
-  const [error, setError] = useState<string | null>(null)
-  const [attempt, setAttempt] = useState(0)
+  const name = PAGES.find((p) => p.path === pathname)?.label
 
   useEffect(() => {
-    const onError = (e: Event) => setError((e as CustomEvent<string>).detail)
-    window.addEventListener(API_ERROR_EVENT, onError)
-    return () => window.removeEventListener(API_ERROR_EVENT, onError)
-  }, [])
+    document.title = `${name ?? 'Workflow'} | CodeSpectra AI`
+    return () => { document.title = 'CodeSpectra AI: code review in your browser' }
+  }, [name])
 
   const loadSample = () => {
     setFiles(SAMPLE_PROJECT)
@@ -34,68 +36,41 @@ export default function AnalysisShell({ children, sample, needsFiles = false }: 
   }
 
   return (
-    <div className="min-h-screen bg-neutral-950">
-      <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5 text-xs text-neutral-300 md:px-8">
-        <Link to="/app" className="flex items-center gap-1.5 rounded-md py-1 font-medium hover:text-white">
-          <ArrowLeft size={14} aria-hidden="true" /> Editor
-        </Link>
-        {files.length > 0 && <span>{files.length} {files.length === 1 ? 'file' : 'files'} loaded</span>}
-      </div>
-
-      {sample && (
-        <p className="flex items-start gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200 md:px-8">
-          <FlaskConical size={14} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
-          <span><strong>Sample data.</strong> {sample}</span>
-        </p>
-      )}
-
-      {error && (
-        <div role="alert" className="flex items-center gap-3 border-b border-red-500/20 bg-red-500/10 px-4 py-2.5 text-xs text-red-200 md:px-8">
-          <AlertCircle size={14} className="flex-shrink-0" aria-hidden="true" />
-          <span className="flex-1">{error}</span>
-          <button
-            onClick={() => { setError(null); setAttempt((n) => n + 1) }}
-            className="rounded-md border border-red-400/30 px-2.5 py-1 font-semibold hover:bg-red-500/20"
-          >
-            Try again
-          </button>
+    <div className="min-h-dvh md:grid md:grid-cols-[15rem_minmax(0,1fr)]">
+      <aside className="hidden border-r border-neutral-800 bg-neutral-900 md:block">
+        <div className="sticky top-0 h-dvh overflow-y-auto p-3">
+          <div className="mb-3 px-2"><Logo /></div>
+          <SiteNav />
         </div>
-      )}
+      </aside>
 
-      {needsFiles && files.length === 0 ? (
-        <div className="mx-auto max-w-xl px-4 py-16 md:py-24">
-          <EmptyState
-            icon={<FolderOpen aria-hidden="true" className="h-6 w-6" />}
-            title="No project loaded"
-            description="This page analyzes your own files. Import a GitHub repository, folder or ZIP in the editor, or try the sample project."
-            action={
-              <div className="flex flex-wrap justify-center gap-3">
-                <Link to="/app" className="btn-primary px-4 py-2 text-sm">Import a project</Link>
-                <button onClick={loadSample} className="btn-secondary px-4 py-2 text-sm">Use sample project</button>
+      <div className="min-w-0">
+        <header className="sticky top-0 z-40 flex items-center gap-1 border-b border-neutral-800 bg-neutral-900 px-2 py-1.5 md:hidden">
+          <NavMenu />
+          <Logo />
+          <button onClick={openSearch} aria-label="Find a page" className="btn-tool ml-auto"><Search size={20} aria-hidden="true" /></button>
+        </header>
+
+        {sample && (
+          <p className="flex gap-2 border-b border-amber-900 bg-amber-950 px-4 py-2.5 text-sm text-amber-200 md:px-8">
+            <FlaskConical size={16} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
+            <span><strong>Sample data.</strong> {sample}</span>
+          </p>
+        )}
+
+        <main className="mx-auto max-w-6xl px-4 py-6 md:px-8 md:py-8">
+          {needsFiles && files.length === 0 ? (
+            <div className="max-w-prose">
+              <h1 className="text-2xl font-bold text-white md:text-3xl">{name}</h1>
+              <p className="mt-3 text-neutral-300">This page works from your own files, and no project is loaded yet. Import a public GitHub repository, upload a folder or ZIP in the <Link to="/app" className="text-primary-300 underline underline-offset-4">editor</Link>, or look around with a small sample shop.</p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Link to="/app?import" className="btn-primary tap">Import from GitHub</Link>
+                <button onClick={loadSample} className="btn-secondary">Use the sample project</button>
               </div>
-            }
-          />
-        </div>
-      ) : (
-        <div key={attempt}>{children}</div>
-      )}
-    </div>
-  )
-}
-
-/** Loading line that goes away when a request fails; the shell shows the error. */
-export function AnalysisLoading({ label }: { label: string }) {
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    const onError = () => setFailed(true)
-    window.addEventListener(API_ERROR_EVENT, onError)
-    return () => window.removeEventListener(API_ERROR_EVENT, onError)
-  }, [])
-  if (failed) return null
-  return (
-    <div role="status" className="flex items-center justify-center gap-3 py-20 text-sm text-neutral-400">
-      <span className="h-3 w-3 animate-pulse rounded-full bg-indigo-400" aria-hidden="true" />
-      {label}
+            </div>
+          ) : children}
+        </main>
+      </div>
     </div>
   )
 }

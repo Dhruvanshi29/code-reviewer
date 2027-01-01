@@ -1,8 +1,8 @@
 import json
 import re
 from typing import List
-from models import FileEntry
-from services.groq_config import DEFAULT_GROQ_MODEL
+from models import FileEntry, RepositoryIntelligenceResponse
+from services.groq_config import DEFAULT_GROQ_MODEL, reply_format
 
 def call_groq_repo_intelligence(files: List[FileEntry], client) -> dict:
     files_context = ""
@@ -33,6 +33,7 @@ Return ONLY the JSON, no markdown, no explanation."""
         model=DEFAULT_GROQ_MODEL,
         messages=[{"role": "user", "content": prompt}],
         temperature=0.2,
+        response_format=reply_format(RepositoryIntelligenceResponse),
         max_tokens=2048,
     )
 

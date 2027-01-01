@@ -36,3 +36,18 @@ export function monacoLanguage(language: string): string {
   const key = language.toLowerCase()
   return LANGUAGES.find((l) => l.value === key || l.label.toLowerCase() === key)?.monaco ?? 'plaintext'
 }
+
+const HINTS: Array<[string, RegExp]> = [
+  ['php', /<\?php/],
+  ['cpp', /^\s*#include\b/m],
+  ['go', /^package \w+/m],
+  ['python', /^\s*(def \w+\(|from [\w.]+ import |import [\w.]+\s*$)/m],
+  ['rust', /\bfn \w+.*\{/],
+  ['java', /\bpublic (static |final |abstract )*(class|interface|void)\b/],
+  ['typescript', /\b(interface \w+ \{|: (string|number|boolean)\b)/],
+  ['javascript', /\b(const|let|var|function)\b|=>/],
+  ['sql', /^\s*(select|insert|create|update)\b/im],
+]
+
+/** Rough guess for editor colors only. The server decides the real language. */
+export const guessMonaco = (code: string): string => HINTS.find(([, pattern]) => pattern.test(code))?.[0] ?? 'plaintext'

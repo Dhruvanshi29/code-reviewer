@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { supabase } from '../lib/supabase'
-import { languageFromName } from '../lib/languages'
+import { AUTO_LANGUAGE, languageFromName } from '../lib/languages'
 
 export interface CodeIssue {
   line: number
@@ -8,6 +8,8 @@ export interface CodeIssue {
   severity: 'High' | 'Medium' | 'Low'
   problem: string
   suggestion: string
+  /** The user accepted a fix for it after this review. */
+  fixed?: boolean
 }
 
 export interface ScoreBreakdown {
@@ -42,7 +44,21 @@ export interface FileEntry {
   content: string
 }
 
-type SeverityFilter = 'All' | 'High' | 'Medium' | 'Low'
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+/** Kept here so a conversation survives switching tabs or pages. */
+export interface Chat {
+  messages: ChatMessage[]
+  draft: string
+  busy: boolean
+  error: string | null
+}
+
+/** What the editor needs to come back exactly as it was. */
+type Workspace = Pick<ReviewStore, 'code' | 'language' | 'files' | 'activeFile' | 'customInstructions' | 'review'>
 
 interface ReviewStore {
   code: string
@@ -59,12 +75,12 @@ interface ReviewStore {
   review: ReviewResult | null
   isLoading: boolean
   isFixing: boolean
+  /** Proposed fix, shown as a comparison until it is accepted or discarded. */
   fixedCode: string | null
-  showComparison: boolean
+  fixedIssue: CodeIssue | null
   error: string | null
 
-  // Dark Mode
-  darkMode: boolean
+  chat: Chat
 
   // Review History
   history: HistoryEntry[]
@@ -75,36 +91,39 @@ interface ReviewStore {
 
   // Highlight line in Monaco
   highlightLine: number | null
-
-  // Severity filter
-  severityFilter: SeverityFilter
+  /** Line to show once the editor is open, set by links from other pages. */
+  pendingLine: number | null
 
   setCode: (code: string) => void
   setLanguage: (lang: string) => void
   setFiles: (files: FileEntry[]) => void
-  openFile: (name: string) => void
+  openFile: (name: string, line?: number) => void
   setCustomInstructions: (inst: string) => void
   setReview: (review: ReviewResult) => void
   setLoading: (v: boolean) => void
   setFixing: (v: boolean) => void
-  setFixedCode: (code: string | null) => void
-  setShowComparison: (v: boolean) => void
+  proposeFix: (code: string, issue: CodeIssue) => void
+  acceptFix: () => void
+  discardFix: () => void
   setError: (err: string | null) => void
   reset: () => void
 
-  toggleDarkMode: () => void
+  updateChat: (change: Partial<Chat> | ((chat: Chat) => Partial<Chat>)) => void
+  workspace: () => Workspace
+  restoreWorkspace: (workspace: Workspace) => void
   toggleHistory: () => void
-  
+
   // Supabase Auth & DB
   setUser: (user: import('@supabase/supabase-js').User | null) => void
   fetchHistory: () => Promise<void>
   addToHistory: (entry: HistoryEntry) => Promise<void>
   removeFromHistory: (id: string) => Promise<void>
   clearHistory: () => void
+  setHistory: (history: HistoryEntry[]) => void
   restoreFromHistory: (entry: HistoryEntry) => void
 
   setHighlightLine: (line: number | null) => void
-  setSeverityFilter: (filter: SeverityFilter) => void
+  clearPendingLine: () => void
 }
 
 function loadFromStorage<T>(key: string, fallback: T): T {
@@ -125,8 +144,7 @@ function saveToStorage(key: string, value: unknown) {
   }
 }
 
-export const useReviewStore = create<ReviewStore>((set, get) => ({
-  code: `# Sample Python code - paste your own or modify this
+const SAMPLE_CODE = `# Sample Python code - paste your own or modify this
 import sqlite3
 
 def get_user(user_id):
@@ -145,24 +163,30 @@ def calculate_average(numbers):
         total = total + n
     # Division without zero check
     return total / len(numbers)
-`,
-  language: 'python',
+`
+
+const DRAFT_KEY = 'cs_draft'
+
+export const useReviewStore = create<ReviewStore>((set, get) => ({
+  code: SAMPLE_CODE,
+  language: AUTO_LANGUAGE,
   files: [],
   activeFile: null,
   customInstructions: '',
   review: null,
+  ...loadFromStorage<Partial<Workspace>>(DRAFT_KEY, {}),
   isLoading: false,
   isFixing: false,
   fixedCode: null,
-  showComparison: false,
+  fixedIssue: null,
   error: null,
+  chat: { messages: [], draft: '', busy: false, error: null },
 
-  darkMode: loadFromStorage('cs_darkMode', true),
   history: loadFromStorage<HistoryEntry[]>('cs_history', []),
   showHistory: false,
   user: null,
   highlightLine: null,
-  severityFilter: 'All',
+  pendingLine: null,
 
   setCode: (code) => set((s) => {
     const current = s.files.find((f) => f.name === s.activeFile)
@@ -174,9 +198,11 @@ def calculate_average(numbers):
     files,
     activeFile: files.some((f) => f.name === s.activeFile) ? s.activeFile : null,
   })),
-  openFile: (name) => {
+  openFile: (name, line) => {
     const file = get().files.find((f) => f.name === name)
     if (!file) return
+    set({ pendingLine: line ?? null })
+    if (name === get().activeFile) return
     // Findings belong to the file they were made for.
     get().reset()
     set({ activeFile: name, code: file.content, language: languageFromName(name) })
@@ -185,17 +211,29 @@ def calculate_average(numbers):
   setReview: (review) => set({ review }),
   setLoading: (isLoading) => set({ isLoading }),
   setFixing: (isFixing) => set({ isFixing }),
-  setFixedCode: (fixedCode) => set({ fixedCode }),
-  setShowComparison: (showComparison) => set({ showComparison }),
-  setError: (error) => set({ error }),
-  reset: () => set({ review: null, error: null, fixedCode: null, showComparison: false, highlightLine: null }),
-
-  toggleDarkMode: () => {
-    const next = !get().darkMode
-    set({ darkMode: next })
-    saveToStorage('cs_darkMode', next)
-    document.documentElement.classList.toggle('dark', next)
+  proposeFix: (fixedCode, fixedIssue) => set({ fixedCode, fixedIssue }),
+  acceptFix: () => {
+    const { fixedCode, fixedIssue, review, setCode } = get()
+    if (fixedCode === null) return
+    setCode(fixedCode)
+    set({
+      fixedCode: null,
+      fixedIssue: null,
+      highlightLine: null,
+      review: review && { ...review, issues: review.issues.map((i) => (i === fixedIssue ? { ...i, fixed: true } : i)) },
+    })
   },
+  discardFix: () => set({ fixedCode: null, fixedIssue: null }),
+  setError: (error) => set({ error }),
+  reset: () => set({ review: null, error: null, fixedCode: null, fixedIssue: null, highlightLine: null }),
+
+  updateChat: (change) => set((s) => ({ chat: { ...s.chat, ...(typeof change === 'function' ? change(s.chat) : change) } })),
+
+  workspace: () => {
+    const { code, language, files, activeFile, customInstructions, review } = get()
+    return { code, language, files, activeFile, customInstructions, review }
+  },
+  restoreWorkspace: (workspace) => set({ ...workspace, error: null, fixedCode: null, fixedIssue: null, highlightLine: null }),
 
   toggleHistory: () => set((s) => ({ showHistory: !s.showHistory })),
 
@@ -244,7 +282,7 @@ def calculate_average(numbers):
   addToHistory: async (entry) => {
     // Add locally for fast UI and persist in localStorage as a fallback
     const current = get().history
-    const updated = [entry, ...current].slice(0, 20)
+    const updated = [entry, ...current].sort((a, b) => b.timestamp - a.timestamp).slice(0, 20)
     set({ history: updated })
     saveToStorage('cs_history', updated)
 
@@ -288,9 +326,10 @@ def calculate_average(numbers):
     }
   },
 
-  clearHistory: () => {
-    set({ history: [] })
-    saveToStorage('cs_history', [])
+  clearHistory: () => get().setHistory([]),
+  setHistory: (history) => {
+    set({ history })
+    saveToStorage('cs_history', history)
   },
 
   restoreFromHistory: (entry) => {
@@ -302,14 +341,22 @@ def calculate_average(numbers):
       showHistory: false,
       highlightLine: null,
       fixedCode: null,
-      showComparison: false,
+      fixedIssue: null,
       error: null,
     })
   },
 
   setHighlightLine: (highlightLine) => set({ highlightLine }),
-  setSeverityFilter: (severityFilter) => set({ severityFilter }),
+  clearPendingLine: () => set({ pendingLine: null }),
 }))
 
-const initialDark = loadFromStorage('cs_darkMode', true)
-if (initialDark) document.documentElement.classList.add('dark')
+// Autosave, so a refresh or a closed tab loses nothing.
+// shortcut: localStorage holds about 5 MB; a project over that is not saved, move to IndexedDB if people hit it.
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+useReviewStore.subscribe((s, previous) => {
+  if (s.code === previous.code && s.language === previous.language && s.files === previous.files && s.activeFile === previous.activeFile
+    && s.customInstructions === previous.customInstructions && s.review === previous.review) return
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => saveToStorage(DRAFT_KEY, s.workspace()), 400)
+})
+window.addEventListener('pagehide', () => saveToStorage(DRAFT_KEY, useReviewStore.getState().workspace()))

@@ -46,7 +46,7 @@ export default defineConfig(({ mode }) => {
             // over the 4.5 MB editor or every page has to download the editor.
             groups: [
               { name: 'react', test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]|vite[\\/]preload-helper/, priority: 30 },
-              { name: 'motion', test: /node_modules[\\/](framer-motion|motion-dom|motion-utils)[\\/]/, priority: 20 },
+              { name: 'motion', test: /node_modules[\\/](motion|framer-motion|motion-dom|motion-utils)[\\/]/, priority: 20 },
               { name: 'supabase', test: /node_modules[\\/]@supabase[\\/]/, priority: 20 },
               { name: 'monaco', test: /node_modules[\\/](@monaco-editor|monaco-editor)[\\/]/, priority: 10 },
               { name: 'pdf', test: /node_modules[\\/](jspdf|jszip)[\\/]/, priority: 10 },

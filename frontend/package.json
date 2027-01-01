@@ -12,12 +12,12 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@bklit/ui": "^0.1.0-beta.1",
     "@monaco-editor/react": "^4.7.0",
     "@sentry/react": "^11.0.0",
     "@supabase/supabase-js": "^2.106.0",
     "@types/react-router-dom": "^5.3.3",
     "axios": "^1.16.1",
-    "framer-motion": "^12.38.0",
     "jspdf": "^4.2.1",
     "jszip": "^3.10.1",
     "lucide-react": "^1.16.0",

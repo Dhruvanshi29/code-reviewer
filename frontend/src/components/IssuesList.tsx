@@ -1,211 +1,106 @@
 import { useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { useReviewStore } from '../store/reviewStore'
+import { Check, CornerDownRight, Loader2 } from 'lucide-react'
+import { useReviewStore, type CodeIssue } from '../store/reviewStore'
 import { applyFix } from '../api/reviewApi'
 import { getErrorMessage } from '../lib/errors'
 
-type Filter = 'All' | 'High' | 'Medium' | 'Low'
+const SEVERITIES = ['High', 'Medium', 'Low'] as const
+type Filter = 'All' | (typeof SEVERITIES)[number]
 
-const categoryColors: Record<string, string> = {
-  Security: 'from-red-500 to-rose-500',
-  Bugs: 'from-orange-500 to-amber-500',
-  Performance: 'from-violet-500 to-purple-500',
-  Style: 'from-blue-500 to-indigo-500',
-  'Best Practices': 'from-emerald-500 to-teal-500',
-}
-
-const categoryBg: Record<string, string> = {
-  Security: 'bg-red-50 border-red-100',
-  Bugs: 'bg-amber-50 border-amber-100',
-  Performance: 'bg-violet-50 border-violet-100',
-  Style: 'bg-blue-50 border-blue-100',
-  'Best Practices': 'bg-emerald-50 border-emerald-100',
-}
-
-const categoryBgDark: Record<string, string> = {
-  Security: 'bg-red-950/30 border-red-900/30',
-  Bugs: 'bg-amber-950/30 border-amber-900/30',
-  Performance: 'bg-violet-950/30 border-violet-900/30',
-  Style: 'bg-blue-950/30 border-blue-900/30',
-  'Best Practices': 'bg-emerald-950/30 border-emerald-900/30',
-}
-
-const categoryDot: Record<string, string> = {
-  Security: 'bg-red-500',
-  Bugs: 'bg-amber-500',
-  Performance: 'bg-violet-500',
-  Style: 'bg-blue-500',
-  'Best Practices': 'bg-emerald-500',
-}
-
-const FILTERS: Filter[] = ['All', 'High', 'Medium', 'Low']
-
-const filterColors: Record<Filter, string> = {
-  All: 'from-primary-500 to-violet-500',
-  High: 'from-red-500 to-rose-500',
-  Medium: 'from-amber-400 to-orange-500',
-  Low: 'from-emerald-400 to-teal-500',
-}
+const BADGE: Record<string, string> = { High: 'badge-high', Medium: 'badge-medium', Low: 'badge-low' }
 
 interface Props {
-  onIssueClick?: (line: number) => void
-  onFixReady?: () => void
+  onIssueClick: (line: number) => void
+  onFixReady: () => void
 }
 
 export default function IssuesList({ onIssueClick, onFixReady }: Props) {
-  const { review, code, isFixing, setFixedCode, setFixing, setShowComparison, setError, highlightLine, darkMode } = useReviewStore()
+  const { review, code, isFixing, proposeFix, setFixing, highlightLine } = useReviewStore()
   const [filter, setFilter] = useState<Filter>('All')
-  const [fixing, setFixingIssue] = useState<object | null>(null)
+  const [fixing, setFixingIssue] = useState<CodeIssue | null>(null)
+  const [failed, setFailed] = useState<{ issue: CodeIssue; message: string } | null>(null)
 
   if (!review) return null
 
-  const filtered = filter === 'All'
-    ? review.issues
-    : review.issues.filter(i => i.severity === filter)
+  const count = (f: Filter) => (f === 'All' ? review.issues.length : review.issues.filter((i) => i.severity === f).length)
+  const shown = review.issues
+    .filter((i) => filter === 'All' || i.severity === filter)
+    .sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity))
 
-  const counts: Record<Filter, number> = {
-    All: review.issues.length,
-    High: review.issues.filter(i => i.severity === 'High').length,
-    Medium: review.issues.filter(i => i.severity === 'Medium').length,
-    Low: review.issues.filter(i => i.severity === 'Low').length,
-  }
-
-  const handleApplyFix = async (issue: (typeof review.issues)[0], e: React.MouseEvent) => {
-    e.stopPropagation()
+  const fix = async (issue: CodeIssue) => {
     setFixing(true)
     setFixingIssue(issue)
-    setError(null)
+    setFailed(null)
     try {
-      const fixed = await applyFix(code, issue)
-      setFixedCode(fixed)
-      setShowComparison(true)
-      onFixReady?.()
+      proposeFix(await applyFix(code, issue), issue)
+      onFixReady()
     } catch (err) {
-      setError(getErrorMessage(err))
+      setFailed({ issue, message: getErrorMessage(err) })
     } finally {
       setFixing(false)
       setFixingIssue(null)
     }
   }
 
+  if (!review.issues.length) {
+    return (
+      <div className="panel p-5 text-center">
+        <Check size={28} className="mx-auto text-emerald-400" aria-hidden="true" />
+        <p className="mt-2 font-semibold text-white">No issues found</p>
+        <p className="mt-1 text-sm text-neutral-400">Nothing in this code needs your attention.</p>
+      </div>
+    )
+  }
+
   return (
-    <div className="space-y-3">
-      {/* Header + filter pills */}
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <h3 className={`text-sm font-semibold uppercase tracking-wider ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>
-          Issues Found
-        </h3>
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {FILTERS.map(f => (
-            <button
-              key={f}
-              id={`filter-${f.toLowerCase()}-btn`}
-              onClick={() => setFilter(f)}
-              className={`relative text-xs font-semibold px-3 py-1.5 rounded-full transition-all duration-200 ${
-                filter === f
-                  ? `text-white bg-gradient-to-r ${filterColors[f]} shadow-sm`
-                  : darkMode
-                    ? 'text-gray-400 bg-gray-800 hover:bg-gray-700'
-                    : 'text-gray-500 bg-gray-100 hover:bg-gray-200'
-              }`}
-            >
-              {f}
-              {counts[f] > 0 && (
-                <span className={`ml-1 ${filter === f ? 'opacity-80' : 'opacity-60'}`}>
-                  ({counts[f]})
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
+    <section aria-labelledby="issues-title">
+      <h2 id="issues-title" className="text-lg font-bold text-white">Issues</h2>
+      <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Filter by severity">
+        {(['All', ...SEVERITIES] as const).filter((f) => f === 'All' || count(f) > 0).map((f) => (
+          <button
+            key={f}
+            onClick={() => setFilter(f)}
+            aria-pressed={filter === f}
+            className={`rounded-lg border px-3 py-1 text-sm font-medium ${
+              filter === f ? 'border-primary-400 bg-primary-900 text-primary-200' : 'border-neutral-700 text-neutral-300 hover:bg-neutral-800'
+            }`}
+          >
+            {f} {count(f)}
+          </button>
+        ))}
       </div>
 
-      {/* No results for filter */}
-      {filtered.length === 0 && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className={`text-center py-8 rounded-xl ${darkMode ? 'bg-gray-800/40' : 'bg-gray-50'}`}
-        >
-          <p className="text-2xl mb-2">✅</p>
-          <p className={`text-sm font-semibold ${darkMode ? 'text-gray-300' : 'text-gray-600'}`}>
-            {filter === 'All' ? 'No issues found' : `No ${filter.toLowerCase()} severity issues`}
-          </p>
-        </motion.div>
-      )}
-
-      {/* Issue cards */}
-      <AnimatePresence mode="popLayout">
-        {filtered.map((issue, index) => {
-          const isHighlighted = highlightLine === issue.line
-          return (
-            <motion.div
-              key={`${issue.line}-${issue.category}-${index}`}
-              layout
-              initial={{ opacity: 0, x: 20, scale: 0.97 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: -20, scale: 0.97 }}
-              transition={{ delay: index * 0.06, duration: 0.3 }}
-              onClick={() => onIssueClick?.(issue.line)}
-              className={`rounded-xl border p-4 cursor-pointer transition-all duration-200 ${
-                isHighlighted
-                  ? 'ring-2 ring-primary-400 ring-offset-1 shadow-lg shadow-primary-100'
-                  : ''
-              } ${
-                darkMode
-                  ? categoryBgDark[issue.category] || 'bg-gray-800/30 border-gray-700/30'
-                  : categoryBg[issue.category] || 'bg-gray-50 border-gray-100'
-              }`}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-2 flex-wrap">
-                    <span className={`w-2 h-2 rounded-full flex-shrink-0 ${categoryDot[issue.category] || 'bg-gray-400'}`} />
-                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full bg-gradient-to-r ${categoryColors[issue.category] || 'from-gray-400 to-gray-500'} text-white`}>
-                      {issue.category}
-                    </span>
-                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                      issue.severity === 'High' ? 'badge-high' :
-                      issue.severity === 'Medium' ? 'badge-medium' : 'badge-low'
-                    }`}>
-                      {issue.severity}
-                    </span>
-                    <button
-                      className={`text-xs font-mono px-2 py-0.5 rounded-md transition-colors ${
-                        darkMode
-                          ? 'bg-gray-700 text-primary-400 hover:bg-primary-900/40'
-                          : 'bg-white text-primary-600 hover:bg-primary-50'
-                      } border border-current/20`}
-                      onClick={(e) => { e.stopPropagation(); onIssueClick?.(issue.line) }}
-                      title="Jump to line in editor"
-                    >
-                      ↗ L{issue.line}
-                    </button>
-                  </div>
-                  <p className={`text-sm font-medium mb-1.5 ${darkMode ? 'text-gray-200' : 'text-gray-800'}`}>
-                    {issue.problem}
-                  </p>
-                  <p className={`text-xs leading-relaxed ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}>
-                    💡 {issue.suggestion}
-                  </p>
-                </div>
-                <button
-                  id={`apply-fix-${index}`}
-                  onClick={(e) => handleApplyFix(issue, e)}
-                  disabled={isFixing}
-                  className={`flex-shrink-0 text-xs font-semibold px-3 py-1.5 rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap ${
-                    darkMode
-                      ? 'bg-gray-700 border border-gray-600 text-primary-400 hover:bg-primary-900/40'
-                      : 'bg-white border border-gray-200 text-primary-600 hover:bg-primary-50 hover:border-primary-200'
-                  }`}
-                >
-                  {fixing === issue ? 'Fixing…' : 'Fix'}
-                </button>
-              </div>
-            </motion.div>
-          )
-        })}
-      </AnimatePresence>
-    </div>
+      <ul className="mt-3 space-y-3">
+        {shown.map((issue, index) => (
+          <li
+            key={`${issue.line}-${issue.category}-${index}`}
+            className={`panel p-4 ${highlightLine === issue.line ? 'border-primary-400' : ''} ${issue.fixed ? 'opacity-70' : ''}`}
+          >
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className={BADGE[issue.severity] ?? 'badge-low'}>{issue.severity}</span>
+              <span className="text-neutral-300">{issue.category}</span>
+              <button
+                onClick={() => onIssueClick(issue.line)}
+                aria-label={`Show line ${issue.line} in the editor`}
+                className="ml-auto inline-flex items-center justify-center gap-1 rounded px-1.5 font-medium text-primary-300 hover:bg-neutral-800"
+              >
+                <CornerDownRight size={14} aria-hidden="true" /> Line {issue.line}
+              </button>
+            </div>
+            <h3 className="mt-2 font-semibold text-white">{issue.problem}</h3>
+            <p className="mt-1 text-neutral-300 md:text-sm">{issue.suggestion}</p>
+            {issue.fixed ? (
+              <p className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-emerald-400"><Check size={16} aria-hidden="true" /> Fixed</p>
+            ) : (
+              <button onClick={() => fix(issue)} disabled={isFixing} className="btn-secondary mt-3 px-3.5 py-1.5">
+                {fixing === issue && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+                {fixing === issue ? 'Writing a fix' : failed?.issue === issue ? 'Try the fix again' : 'Suggest a fix'}
+              </button>
+            )}
+            {failed?.issue === issue && <p role="alert" className="mt-2 text-sm text-red-300">{failed.message}</p>}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

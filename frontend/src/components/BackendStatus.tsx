@@ -7,7 +7,7 @@ const VIEW: Record<Status, { dot: string; label: string; hint: string }> = {
   connecting: { dot: 'bg-gray-400 animate-pulse', label: 'Connecting', hint: 'Contacting the review server' },
   waking: { dot: 'bg-amber-400 animate-pulse', label: 'Waking server', hint: 'The server sleeps when idle. This can take about a minute.' },
   online: { dot: 'bg-emerald-400', label: 'Online', hint: 'The review server is ready' },
-  demo: { dot: 'bg-sky-400', label: 'Demo mode', hint: 'The server is returning sample results, not AI reviews' },
+  demo: { dot: 'bg-primary-400', label: 'Demo mode', hint: 'The server is returning sample results, not AI reviews' },
   offline: { dot: 'bg-red-400', label: 'Offline', hint: 'The review server cannot be reached' },
 }
 
@@ -47,9 +47,9 @@ export default function BackendStatus() {
 
   const { dot, label, hint } = VIEW[status]
   return (
-    <span role="status" title={hint} className="flex items-center gap-1.5 text-[11px] font-medium text-gray-400 whitespace-nowrap">
+    <span role="status" title={hint} className="flex items-center gap-1.5 whitespace-nowrap text-sm text-neutral-400">
       <span className={`w-2 h-2 rounded-full ${dot}`} aria-hidden="true" />
-      <span className={status === 'online' ? 'hidden lg:inline' : ''}>{label}</span>
+      <span className={status === 'online' ? 'sr-only lg:not-sr-only' : 'sr-only sm:not-sr-only'}>{label}</span>
     </span>
   )
 }

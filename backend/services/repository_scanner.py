@@ -1,7 +1,7 @@
 from typing import List, Dict, Any
 
-from models import FileEntry
-from services.groq_config import DEFAULT_GROQ_MODEL, USE_MOCK, LLMUnavailableError, client, extract_json_payload
+from models import FileEntry, RepositoryScanResponse
+from services.groq_config import DEFAULT_GROQ_MODEL, USE_MOCK, LLMUnavailableError, client, extract_json_payload, reply_format
 
 
 
@@ -138,11 +138,12 @@ Respond ONLY with a valid JSON object matching this schema:
                 model=DEFAULT_GROQ_MODEL,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.1,
+                response_format=reply_format(RepositoryScanResponse),
             )
             content = response.choices[0].message.content or "{}"
             result = extract_json_payload(content)
             if not result or not isinstance(result, dict) or "repository_structure" not in result:
-                raise LLMUnavailableError("The AI returned an unreadable response. Please try again.")
+                raise LLMUnavailableError("The AI sent back an answer we could not read. Please try again.")
             return result
         except LLMUnavailableError:
             raise

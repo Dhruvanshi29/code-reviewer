@@ -1,6 +1,7 @@
 """Regressions for the failures that took the hosted app down."""
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -151,9 +152,7 @@ def test_auto_fix_keeps_the_users_secrets(monkeypatch):
     def create(**kwargs):
         seen["prompt"] = kwargs["messages"][0]["content"]
         masked, _ = mask_secrets(code)
-        import json
-
-        return _reply(json.dumps({"fixed_code": masked.replace("x = 1", "x = 2")}))
+        return _reply(f"COMMIT: fix\n```\n{masked.replace('x = 1', 'x = 2')}```")
 
     fake = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
     result = generate_auto_fix(code, {"line": 3, "problem": "p"}, False, fake)
@@ -275,3 +274,85 @@ def test_pasted_key_is_cleaned(monkeypatch, pasted):
     monkeypatch.setenv("NVIDIA_API_KEY", pasted)
     (provider,) = groq_config.load_providers()
     assert (provider.api_key, provider.base_url) == ("nvapi-abc", NVIDIA_URL)
+
+
+def _fix_client(*replies):
+    queue = list(replies)
+    create = lambda **_kwargs: _reply(queue.pop(0))  # noqa: E731
+    return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+
+
+@pytest.mark.parametrize("fixed", [
+    'print("a \\"quoted\\" {x}")\n\nprint(\'\\n\')\n',
+    "# Readme\n\n```bash\nrun\n```\n\nDone\n",
+])
+def test_auto_fix_reads_plain_text_files(fixed):
+    reply = f"COMMIT: fix: quote it\n```python\n{fixed}```"
+    result = generate_auto_fix("print(1)\n", {"problem": "p"}, False, _fix_client(reply))
+    assert (result["fixed_code"], result["commit_message"]) == (fixed, "fix: quote it")
+
+
+def test_auto_fix_retries_an_unusable_reply_once():
+    cut_off = "COMMIT: fix\n```\nx = 2"
+    good = cut_off + "\n```"
+    assert generate_auto_fix("x = 1", {}, False, _fix_client(cut_off, good))["fixed_code"] == "x = 2"
+    with pytest.raises(LLMUnavailableError):
+        generate_auto_fix("x = 1", {}, False, _fix_client(cut_off, ""))
+
+
+def test_review_asks_for_strict_json(monkeypatch):
+    """Without it the model answers big projects with an essay instead of JSON."""
+    seen = {}
+
+    def create(**kwargs):
+        seen.update(kwargs)
+        return _reply('{"overall_score": 4, "language": "Python", "summary": "ok", "scores": {}, "issues": []}')
+
+    monkeypatch.setattr(main, "client", SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))))
+    monkeypatch.setattr(main, "cache_get", lambda _: None)
+    monkeypatch.setattr(main, "cache_put", lambda *_: None)
+
+    main.call_groq_review("print(1)", "Python", None, None)
+
+    assert seen["response_format"] == {"type": "json_object"}
+
+
+def test_every_json_analysis_sends_its_answer_shape():
+    services = Path(groq_config.__file__).parent
+    for path in services.glob("*.py"):
+        source = path.read_text(encoding="utf-8")
+        if path.name != "groq_config.py" and "extract_json_payload(" in source:
+            assert source.count("completions.create(") == source.count("response_format=reply_format("), path.name
+
+
+def test_answer_shape_is_only_sent_to_providers_that_support_it(monkeypatch):
+    sent = {}
+    for url in (NVIDIA_URL, GROQ_URL):
+        provider = groq_config._Provider("p", "key", url, "m")
+        create = lambda url=url, **kwargs: sent.update({url: kwargs["response_format"]["type"]}) or _reply("{}")
+        provider._client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        groq_config._FailoverCompletions([provider]).create(messages=[], response_format=groq_config.reply_format(ReviewResponse))
+
+    assert sent == {NVIDIA_URL: "json_schema", GROQ_URL: "json_object"}
+
+
+def test_wrong_shape_gives_a_readable_error():
+    with pytest.raises(main.ValidationError) as caught:
+        ReviewResponse(**{"nope": 1})
+
+    error = main._service_http_exception(caught.value)
+
+    assert error.status_code == 502
+    assert error.detail == main.UNREADABLE_REPLY
+
+
+def test_graph_points_at_the_definition_not_the_first_mention():
+    from services.knowledge_graph import build_repository_knowledge_graph
+
+    graph = build_repository_knowledge_graph(repository_key="k", repository_url=None, files=[
+        FileEntry(name="a.py", content="def first():\n    return second()\n\n\ndef second():\n    return 1\n"),
+        FileEntry(name="b.ts", content="run()\n\n\nexport function run() {}\n"),
+    ])
+
+    lines = {node.name: node.line_start for node in graph.nodes if node.type == "function"}
+    assert lines == {"first": 1, "second": 5, "run": 4}

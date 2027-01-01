@@ -175,6 +175,9 @@ class _FailoverCompletions:
         for provider in self._providers:
             for candidate in self._candidates(provider):
                 options = dict(kwargs)
+                # Only NVIDIA enforces a full shape on every model.
+                if provider.base_url != NVIDIA_URL and options.get("response_format", {}).get("type") == "json_schema":
+                    options["response_format"] = {"type": "json_object"}
                 if not REASONING_ENABLED and "nemotron" in candidate:
                     options.setdefault("extra_body", {"chat_template_kwargs": {"enable_thinking": False}})
                 try:
@@ -214,6 +217,12 @@ def llm_status() -> Dict[str, Any]:
         "model": _completions.last_model or DEFAULT_LLM_MODEL,
         "last_error": _completions.last_error,
     }
+
+
+def reply_format(model: Any) -> Dict[str, Any]:
+    """Make the AI answer in exactly the shape of this response model. Asking in
+    the prompt is not enough: on big projects it writes an essay instead."""
+    return {"type": "json_schema", "json_schema": {"name": model.__name__, "schema": model.model_json_schema()}}
 
 
 def extract_json_payload(content: Optional[str]) -> Dict[str, Any]:

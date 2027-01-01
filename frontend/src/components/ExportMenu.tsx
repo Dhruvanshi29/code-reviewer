@@ -1,11 +1,14 @@
 import { jsPDF } from 'jspdf'
-import { Download, FileText, Copy, Check } from 'lucide-react'
-import { useState } from 'react'
+import { Download, FileText, Copy } from 'lucide-react'
 import { useReviewStore } from '../store/reviewStore'
+import { useToast } from '../lib/toastContext'
+import MenuButton, { menuItem } from './MenuButton'
 
-export default function ExportButtons() {
+const today = () => new Date().toISOString().slice(0, 10)
+
+export default function ExportMenu() {
   const { review } = useReviewStore()
-  const [copied, setCopied] = useState(false)
+  const { toast } = useToast()
 
   if (!review) return null
 
@@ -93,7 +96,7 @@ export default function ExportButtons() {
       y += sugg.length * 4.5 + 6
     }
 
-    doc.save(`codereview-${review.language.toLowerCase()}-${Date.now()}.pdf`)
+    doc.save(`codereview-${review.language.toLowerCase()}-${today()}.pdf`)
   }
 
   const exportMarkdown = () => {
@@ -136,47 +139,30 @@ export default function ExportButtons() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `codereview-${review.language.toLowerCase()}-${Date.now()}.md`
+    a.download = `codereview-${review.language.toLowerCase()}-${today()}.md`
     a.click()
     URL.revokeObjectURL(url)
   }
 
-  const copyToClipboard = () => {
+  const copyToClipboard = async () => {
     const text = `CodeSpectra AI Review — ${review.language} — Score: ${review.overall_score.toFixed(1)}/10\n\n${review.summary}\n\nIssues: ${review.issues.length}`
-    navigator.clipboard.writeText(text)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+    try {
+      await navigator.clipboard.writeText(text)
+      toast({ variant: 'success', message: 'Summary copied.' })
+    } catch {
+      toast({ variant: 'error', message: 'Your browser blocked copying. Download the Markdown file instead.' })
+    }
   }
 
   return (
-    <div className="flex items-center gap-2">
-      <button
-        id="export-pdf-btn"
-        aria-label="Download PDF"
-        onClick={exportPDF}
-        className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg bg-gradient-to-r from-primary-500 to-violet-500 text-white hover:opacity-90 transition-all duration-200 shadow-sm"
-      >
-        <Download size={13} />
-        <span className="hidden sm:inline">PDF</span>
-      </button>
-      <button
-        id="export-md-btn"
-        aria-label="Download Markdown"
-        onClick={exportMarkdown}
-        className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg border border-primary-500/40 text-primary-300 hover:bg-primary-500/10 transition-all duration-200"
-      >
-        <FileText size={13} />
-        <span className="hidden sm:inline">Markdown</span>
-      </button>
-      <button
-        id="copy-summary-btn"
-        aria-label="Copy summary"
-        onClick={copyToClipboard}
-        className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-lg border border-white/15 text-gray-300 hover:bg-white/5 transition-all duration-200"
-      >
-        {copied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
-        <span className="hidden sm:inline">{copied ? 'Copied!' : 'Copy'}</span>
-      </button>
-    </div>
+    <MenuButton label="Export" icon={<Download size={18} aria-hidden="true" />} align="right">
+      {(close) => (
+        <>
+          <button onClick={() => { exportPDF(); close() }} className={menuItem}><Download size={16} aria-hidden="true" /> Download PDF</button>
+          <button onClick={() => { exportMarkdown(); close() }} className={menuItem}><FileText size={16} aria-hidden="true" /> Download Markdown</button>
+          <button onClick={() => { void copyToClipboard(); close() }} className={menuItem}><Copy size={16} aria-hidden="true" /> Copy summary</button>
+        </>
+      )}
+    </MenuButton>
   )
 }

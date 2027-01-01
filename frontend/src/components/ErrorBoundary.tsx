@@ -35,14 +35,14 @@ export class ErrorBoundary extends Component<Props, State> {
       <div
         role="alert"
         aria-live="assertive"
-        className="m-4 rounded-md border border-red-500/40 bg-red-950/40 p-4 text-red-100"
+        className="m-4 rounded-xl border border-red-900 bg-red-950 p-5 text-red-100"
       >
         <h2 className="text-lg font-semibold">Something went wrong</h2>
-        <p className="mt-1 text-sm opacity-80">{error.message}</p>
+        <p className="mt-1 text-sm">{error.message}</p>
         <button
           type="button"
           onClick={this.reset}
-          className="mt-3 rounded bg-red-500 px-3 py-1 text-sm font-medium text-white hover:bg-red-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-300"
+          className="mt-3 btn-secondary"
         >
           Try again
         </button>

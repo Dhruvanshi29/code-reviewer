@@ -1,66 +1,47 @@
+import { X } from 'lucide-react'
 import { useReviewStore } from '../store/reviewStore'
-import { FileCode, Trash2 } from 'lucide-react'
+import { useToast } from '../lib/toastContext'
 
 export default function FileExplorer() {
-  const { files, activeFile, setFiles, setCode, openFile, darkMode } = useReviewStore()
+  const { files, activeFile, setFiles, setCode, openFile, workspace, restoreWorkspace } = useReviewStore()
+  const { toast } = useToast()
 
-  const handleRemove = (e: React.MouseEvent, index: number) => {
-    e.stopPropagation()
-    const newFiles = [...files]
-    const removed = newFiles.splice(index, 1)[0]
-    setFiles(newFiles)
-    if (removed.name !== activeFile) return
-    if (newFiles.length > 0) openFile(newFiles[0].name)
-    else setCode('')
+  const remove = (name: string) => {
+    const before = workspace()
+    const rest = files.filter((f) => f.name !== name)
+    setFiles(rest)
+    if (name === activeFile) {
+      if (rest.length) openFile(rest[0].name)
+      else setCode('')
+    }
+    toast({ message: `${name.slice(name.lastIndexOf('/') + 1)} removed.`, action: { label: 'Undo', run: () => restoreWorkspace(before) } })
   }
 
-  // File explorer only shows if there are multiple files
-  if (files.length <= 1) return null
-
   return (
-    <div className={`w-full md:w-48 flex-shrink-0 border-r flex flex-col max-h-40 md:max-h-none md:h-full ${darkMode ? 'border-gray-800 bg-[#0c0c16]' : 'border-gray-200 bg-gray-50'}`}>
-      <div className={`px-3 py-3 border-b text-xs font-semibold ${darkMode ? 'border-gray-800 text-gray-400' : 'border-gray-200 text-gray-500'}`}>
-        Project Files ({files.length})
-      </div>
-      <div className="flex-1 overflow-y-auto py-2">
-        {files.map((file, idx) => {
-          const isActive = file.name === activeFile
-          const slash = file.name.lastIndexOf('/')
+    <nav aria-label="Project files" className="flex max-h-40 w-full flex-col border-b border-neutral-800 bg-neutral-900 md:h-full md:max-h-none md:w-56 md:border-b-0 md:border-r">
+      <h2 className="px-3 pb-1 pt-3 text-sm font-semibold tracking-normal text-neutral-300">{files.length} files</h2>
+      <ul className="flex-1 overflow-y-auto p-1.5">
+        {files.map(({ name }) => {
+          const slash = name.lastIndexOf('/')
+          const isActive = name === activeFile
           return (
-            <div
-              key={idx}
-              onClick={() => openFile(file.name)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openFile(file.name) }}
-              role="button"
-              tabIndex={0}
-              title={file.name}
-              aria-current={isActive}
-              className={`group flex items-center justify-between px-3 py-1.5 cursor-pointer transition-colors ${
-                isActive
-                  ? (darkMode ? 'bg-primary-900/30 text-primary-400 border-l-2 border-primary-500' : 'bg-primary-50 text-primary-600 border-l-2 border-primary-500')
-                  : (darkMode ? 'text-gray-400 hover:bg-gray-800 border-l-2 border-transparent' : 'text-gray-600 hover:bg-gray-200 border-l-2 border-transparent')
-              }`}
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <FileCode size={14} className="flex-shrink-0" />
-                <span className="min-w-0">
-                  <span className="block truncate text-sm">{file.name.slice(slash + 1)}</span>
-                  {slash > 0 && <span className="block truncate text-[11px] text-gray-500">{file.name.slice(0, slash)}</span>}
-                </span>
-              </div>
+            <li key={name} className={`flex items-center rounded-lg ${isActive ? 'bg-primary-900' : 'hover:bg-neutral-800'}`}>
               <button
-                onClick={(e) => handleRemove(e, idx)}
-                aria-label={`Remove ${file.name}`}
-                className={`opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded-md transition-all ${
-                  darkMode ? 'hover:bg-red-900/40 hover:text-red-400' : 'hover:bg-red-100 hover:text-red-600'
-                }`}
+                onClick={() => openFile(name)}
+                title={name}
+                aria-current={isActive ? 'true' : undefined}
+                className={`min-w-0 flex-1 rounded-lg px-2 py-1.5 text-left text-sm ${isActive ? 'font-semibold text-primary-200' : 'text-neutral-200'}`}
               >
-                <Trash2 size={12} />
+                <span className="block truncate">{name.slice(slash + 1)}</span>
+                {slash > 0 && <span className="block truncate text-xs font-normal text-neutral-400">{name.slice(0, slash)}</span>}
               </button>
-            </div>
+              <button onClick={() => remove(name)} aria-label={`Remove ${name}`} title="Remove" className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-700 hover:text-white">
+                <X size={16} aria-hidden="true" />
+              </button>
+            </li>
           )
         })}
-      </div>
-    </div>
+      </ul>
+    </nav>
   )
 }

@@ -1,5 +1,7 @@
 import json
-from services.groq_config import DEFAULT_GROQ_MODEL, LLMUnavailableError, extract_json_payload
+
+from models import TechnicalDebtResponse
+from services.groq_config import DEFAULT_GROQ_MODEL, LLMUnavailableError, extract_json_payload, reply_format
 from services.repo_context import repository_context
 
 
@@ -46,10 +48,11 @@ Return ONLY a valid JSON object:
     response = client.chat.completions.create(
         model=DEFAULT_GROQ_MODEL,
         messages=[{"role": "user", "content": prompt}],
-        temperature=0.2
+        temperature=0.2,
+        response_format=reply_format(TechnicalDebtResponse),
     )
     content = response.choices[0].message.content or "{}"
     result = extract_json_payload(content)
     if not result:
-        raise LLMUnavailableError("The AI returned an unreadable response. Please try again.")
+        raise LLMUnavailableError("The AI sent back an answer we could not read. Please try again.")
     return result

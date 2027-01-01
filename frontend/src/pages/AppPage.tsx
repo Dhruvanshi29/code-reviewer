@@ -1,33 +1,28 @@
 import { useEffect, useCallback, useState, useRef } from 'react'
 import axios from 'axios'
-import { motion, AnimatePresence } from 'framer-motion'
-import { useNavigate } from 'react-router-dom'
 import Editor, { DiffEditor, type OnMount } from '@monaco-editor/react'
 import type * as Monaco from 'monaco-editor'
 import JSZip from 'jszip'
-import {
-  Code2, Play, RefreshCw, ArrowLeft, Columns,
-  ChevronDown, AlertCircle, History, FileCode, Info,
-  Upload, LogIn, LogOut, MessageSquare, ListTodo, Settings, GitBranch, FolderOpen, FileArchive
-} from 'lucide-react'
+import { AlertCircle, FileArchive, FileCode, FilePlus2, FolderOpen, GitBranch, History, Info, LogIn, LogOut, Play, Plus, Upload } from 'lucide-react'
 
 import { useReviewStore } from '../store/reviewStore'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import ScoreCards from '../components/ScoreCards'
 import IssuesList from '../components/IssuesList'
-import ExportButtons from '../components/ExportButtons'
-import LoadingSkeleton from '../components/LoadingSkeleton'
+import ExportMenu from '../components/ExportMenu'
+import ReviewProgress from '../components/ReviewProgress'
 import HistorySidebar from '../components/HistorySidebar'
 import AuthModal from '../components/AuthModal'
 import GitHubImportModal from '../components/GitHubImportModal'
 import FileExplorer from '../components/FileExplorer'
 import ChatPanel from '../components/ChatPanel'
 import BackendStatus from '../components/BackendStatus'
-import SuiteMenu from '../components/SuiteMenu'
+import Logo from '../components/Logo'
+import MenuButton, { menuItem } from '../components/MenuButton'
+import { NavMenu } from '../components/SiteNav'
 import { reviewCode } from '../api/reviewApi'
-import { useDismiss } from '../hooks/useDismiss'
 import { getErrorMessage } from '../lib/errors'
-import { AUTO_LANGUAGE, LANGUAGES, monacoLanguage } from '../lib/languages'
+import { AUTO_LANGUAGE, LANGUAGES, guessMonaco, monacoLanguage } from '../lib/languages'
 import { MAX_UPLOAD_BYTES, byteLength, mergeFiles, normalizeUploadPath } from '../lib/sourceFiles'
 import { parseReviewResponse, ReviewValidationError } from '../lib/schemas'
 import { useToast } from '../lib/toastContext'
@@ -38,29 +33,33 @@ configureMonaco()
 type UploadEntry = { name: string; content: string }
 
 export default function AppPage() {
-  const navigate = useNavigate()
   const { toast } = useToast()
   const {
-    code, language, review, isLoading, fixedCode, showComparison, error,
-    showHistory, user, files, activeFile, customInstructions,
-    setCode, setLanguage, setReview, setLoading, setShowComparison, setError, reset,
-    toggleHistory, addToHistory, setHighlightLine, setUser, setFiles, openFile, setCustomInstructions, setFixedCode
+    code, language, review, isLoading, fixedCode, error,
+    user, files, activeFile, customInstructions, pendingLine,
+    setCode, setLanguage, setReview, setLoading, setError, reset, acceptFix, discardFix, clearPendingLine,
+    toggleHistory, addToHistory, setHighlightLine, setUser, setFiles, openFile, setCustomInstructions, workspace, restoreWorkspace
   } = useReviewStore()
 
   const [isDragging, setIsDragging] = useState(false)
-  const [decorations, setDecorations] = useState<string[]>([])
-  
+  const decorations = useRef<string[]>([])
+  const [editorReady, setEditorReady] = useState(false)
+
   const [isAuthOpen, setIsAuthOpen] = useState(false)
-  const [isGithubOpen, setIsGithubOpen] = useState(false)
+  // Other pages link to /app?import to open the import window.
+  const [isGithubOpen, setIsGithubOpen] = useState(() => window.location.search === '?import')
+  const closeGithub = () => {
+    setIsGithubOpen(false)
+    window.history.replaceState(window.history.state, '', '/app')
+  }
   const [activeTab, setActiveTab] = useState<'analysis' | 'chat'>('analysis')
-  const [showSettings, setShowSettings] = useState(false)
   // Phones show one panel at a time.
   const [mobileView, setMobileView] = useState<'code' | 'results'>('code')
 
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null)
   const monacoRef = useRef<typeof Monaco | null>(null)
 
-  const monacoLang = monacoLanguage(language === AUTO_LANGUAGE && review ? review.language : language)
+  const monacoLang = language !== AUTO_LANGUAGE ? monacoLanguage(language) : review ? monacoLanguage(review.language) : guessMonaco(code)
 
   // Supabase Auth Listener
   useEffect(() => {
@@ -85,6 +84,8 @@ export default function AppPage() {
   const handleEditorMount: OnMount = (editor, monacoInstance) => {
     editorRef.current = editor
     monacoRef.current = monacoInstance
+    decorations.current = []
+    setEditorReady(true)
   }
 
   const acceptUploads = (incoming: UploadEntry[]) => {
@@ -101,41 +102,41 @@ export default function AppPage() {
     }
   }
 
-  // Highlight line
-  const handleIssueClick = useCallback((requestedLine: number) => {
+  const showLine = useCallback((requestedLine: number) => {
     const editor = editorRef.current
     const monaco = monacoRef.current
     if (!editor || !monaco) return
     const lineNumber = Math.min(requestedLine, editor.getModel()?.getLineCount() ?? requestedLine)
     setMobileView('code')
-
     setHighlightLine(lineNumber)
-    const newDecorations = editor.deltaDecorations(decorations, [
+    decorations.current = editor.deltaDecorations(decorations.current, [
       {
         range: new monaco.Range(lineNumber, 1, lineNumber, 1),
         options: {
           isWholeLine: true,
           className: 'monaco-highlighted-line',
-          overviewRuler: { color: '#ef4444', position: monaco.editor.OverviewRulerLane.Full },
+          overviewRuler: { color: '#8CB8FF', position: monaco.editor.OverviewRulerLane.Full },
         },
       },
     ])
-    setDecorations(newDecorations)
-    editor.revealLineInCenter(lineNumber, monaco.editor.ScrollType.Smooth)
+    editor.revealLineInCenter(lineNumber)
     editor.setPosition({ lineNumber, column: 1 })
     editor.focus()
-  }, [decorations, setHighlightLine])
+  }, [setHighlightLine])
+
+  // A finding on another page asked for this line.
+  useEffect(() => {
+    if (!editorReady || pendingLine === null) return
+    showLine(pendingLine)
+    clearPendingLine()
+  }, [editorReady, pendingLine, showLine, clearPendingLine])
 
   const handleReview = useCallback(async () => {
     if (!code.trim() || isLoading) return
+    const previous = review
     setLoading(true)
-    setError(null)
     reset()
-
-    if (editorRef.current) {
-      editorRef.current.deltaDecorations(decorations, [])
-      setDecorations([])
-    }
+    decorations.current = editorRef.current?.deltaDecorations(decorations.current, []) ?? []
     setActiveTab('analysis')
     setMobileView('results')
 
@@ -172,23 +173,21 @@ export default function AppPage() {
         title: result.engine === 'static' ? 'Basic checks only' : 'Review complete',
         message: result.engine === 'static'
           ? 'The AI model is unavailable right now, so only pattern checks ran.'
-          : `Overall score: ${result.overall_score}/10 · ${result.issues.length} issues found`,
+          : `Score ${result.overall_score} out of 10, ${result.issues.length} ${result.issues.length === 1 ? 'issue' : 'issues'} found.`,
       })
     } catch (err: unknown) {
+      if (previous) setReview(previous)
       if (axios.isCancel(err)) return
       if (err instanceof ReviewValidationError) {
-        setError('Backend returned an unexpected response shape. Please retry.')
-        toast({ variant: 'error', title: 'Invalid response', message: 'The backend returned a malformed review.' })
+        setError('The review came back incomplete. Run it again.')
       } else {
-        const msg = getErrorMessage(err)
-        setError(msg)
-        toast({ variant: 'error', title: 'Review failed', message: msg })
+        setError(getErrorMessage(err))
       }
     } finally {
       if (reviewControllerRef.current === controller) reviewControllerRef.current = null
       setLoading(false)
     }
-  }, [code, language, files, activeFile, customInstructions, isLoading, decorations, setLoading, setError, setReview, reset, addToHistory, toast])
+  }, [code, language, files, activeFile, customInstructions, isLoading, review, setLoading, setError, setReview, reset, addToHistory, toast])
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -226,9 +225,19 @@ export default function AppPage() {
     }
   }
 
-  const [showUploadMenu, setShowUploadMenu] = useState(false)
-  const closeUploadMenu = useCallback(() => setShowUploadMenu(false), [])
-  const uploadMenuRef = useDismiss<HTMLDivElement>(showUploadMenu, closeUploadMenu)
+  const clearAll = () => {
+    const before = workspace()
+    setFiles([])
+    setCode('')
+    reset()
+    toast({ message: 'Editor cleared.', action: { label: 'Undo', run: () => restoreWorkspace(before) } })
+  }
+
+  const accept = () => {
+    const before = workspace()
+    acceptFix()
+    toast({ variant: 'success', message: 'Fix applied. Line numbers may have moved.', action: { label: 'Undo', run: () => restoreWorkspace(before) } })
+  }
 
   const handleZipUpload = async (file: File) => {
     try {
@@ -243,11 +252,12 @@ export default function AppPage() {
       }
       acceptUploads(uploadedFiles)
     } catch {
-      setError('Failed to read zip file.')
+      setError('That ZIP file could not be read. Check that it opens on your computer, then try again.')
+      setMobileView('results')
     }
   }
 
-  const handleFolderUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFilesUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files
     if (!fileList) return
     const uploadedFiles: typeof files = []
@@ -263,289 +273,208 @@ export default function AppPage() {
     }
     acceptUploads(uploadedFiles)
     e.target.value = ''
-    setShowUploadMenu(false)
   }
 
-  const bgClass = 'bg-[#020008]'
-  const panelBorderClass = 'border-white/8'
-  const panelHeaderClass = 'bg-[#0a0818] border-white/8'
-  const textMuted = 'text-gray-400'
+  const reviewButton = (className: string) => (
+    <button onClick={handleReview} disabled={isLoading || !code.trim()} className={`btn-primary ${className}`}>
+      <Play size={16} aria-hidden="true" /> {isLoading ? 'Reviewing' : 'Review'}
+    </button>
+  )
 
   return (
-    <div className={`h-screen flex flex-col overflow-hidden ${bgClass} w-full`}>
+    <div className="flex h-dvh w-full flex-col overflow-hidden">
       <HistorySidebar />
       <AuthModal isOpen={isAuthOpen} onClose={() => setIsAuthOpen(false)} />
-      <GitHubImportModal isOpen={isGithubOpen} onClose={() => setIsGithubOpen(false)} />
+      <GitHubImportModal isOpen={isGithubOpen} onClose={closeGithub} />
 
-      {/* ══════════ TOP BAR ══════════ */}
-      <div className="navbar-glass flex-shrink-0 px-3 md:px-4 py-2 md:py-3 relative flex flex-wrap items-center gap-2 md:gap-3 z-40 border-b border-white/8">
-        <button onClick={() => navigate('/')} aria-label="Home" className="p-1.5 md:p-2 rounded-lg transition-colors hover:bg-white/5 text-gray-400 hover:text-white">
-          <ArrowLeft size={16} />
-        </button>
+      <header className="relative z-40 flex flex-shrink-0 items-center gap-1 border-b border-neutral-800 bg-neutral-900 px-2 py-1.5 md:gap-2 md:px-3">
+        <NavMenu />
+        <Logo compact />
 
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow shadow-indigo-500/30">
-            <Code2 size={13} className="text-white" />
-          </div>
-          <span className="font-black text-sm hidden sm:block text-white">
-            CodeSpectra <span className="gradient-text text-xs">AI</span>
-          </span>
-        </div>
+        <MenuButton showLabel label="Add code" icon={<Plus size={18} aria-hidden="true" />}>
+          {(close) => (
+            <>
+              <button onClick={() => { close(); setIsGithubOpen(true) }} className={menuItem}><GitBranch size={16} aria-hidden="true" /> Import from GitHub</button>
+              <label className={menuItem}>
+                <FilePlus2 size={16} aria-hidden="true" /> Upload files
+                <input type="file" className="sr-only" multiple onChange={(e) => { void handleFilesUpload(e); close() }} />
+              </label>
+              <label className={`${menuItem} hidden md:flex`}>
+                <FolderOpen size={16} aria-hidden="true" /> Upload a folder
+                <input type="file" className="sr-only" multiple onChange={(e) => { void handleFilesUpload(e); close() }}
+                  // @ts-expect-error webkitdirectory is non-standard
+                  webkitdirectory="true" directory="true"
+                />
+              </label>
+              <label className={menuItem}>
+                <FileArchive size={16} aria-hidden="true" /> Upload a ZIP
+                <input type="file" className="sr-only" accept=".zip" onChange={(e) => { const f = e.target.files?.[0]; if (f) void handleZipUpload(f); e.target.value = ''; close() }} />
+              </label>
+            </>
+          )}
+        </MenuButton>
 
-        <div className="h-4 w-px mx-1 hidden sm:block bg-white/10" />
-
-        <div className="relative flex-shrink-0">
-          <select aria-label="Language" value={language} onChange={e => setLanguage(e.target.value)} className="appearance-none pl-2 pr-6 py-1 text-xs font-semibold rounded-lg border cursor-pointer focus:outline-none bg-white/5 border-white/10 text-gray-200 hover:bg-white/8 transition-colors">
-            <option value={AUTO_LANGUAGE} className="bg-[#0d0a1f]">Auto-detect</option>
-            {LANGUAGES.map(l => <option className="bg-[#0d0a1f]" key={l.value} value={l.value}>{l.label}</option>)}
-          </select>
-          <ChevronDown size={10} className="absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-500" />
-        </div>
-
-        <button onClick={() => setIsGithubOpen(true)} aria-label="Import from GitHub" className="text-xs font-medium px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 text-gray-400 hover:text-white hover:bg-white/5">
-          <GitBranch size={12} /> <span className="hidden sm:inline">Import</span>
-        </button>
-
-        {/* Upload Menu */}
-        <div ref={uploadMenuRef} className="relative flex-shrink-0">
-          <button onClick={() => setShowUploadMenu(!showUploadMenu)} aria-label="Upload" aria-expanded={showUploadMenu} className="text-xs font-medium px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 text-gray-400 hover:text-white hover:bg-white/5">
-            <Upload size={12} /> <span className="hidden sm:inline">Upload</span> <ChevronDown size={10} />
-          </button>
-          <AnimatePresence>
-            {showUploadMenu && (
-              <motion.div
-                initial={{ opacity: 0, y: -8, scale: 0.95 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.95 }}
-                className="absolute top-full left-0 mt-1 bg-[#0d0a1f] rounded-xl border border-white/15 overflow-hidden z-50 min-w-[160px] shadow-2xl"
-              >
-                <label className="flex items-center gap-2.5 px-4 py-2.5 text-xs text-gray-300 hover:bg-white/5 cursor-pointer transition-colors">
-                  <FolderOpen size={13} className="text-indigo-400" />
-                  Upload Folder
-                  <input type="file" className="hidden" multiple onChange={handleFolderUpload}
-                    // @ts-expect-error webkitdirectory is non-standard
-                    webkitdirectory="true" directory="true"
-                  />
-                </label>
-                <label className="flex items-center gap-2.5 px-4 py-2.5 text-xs text-gray-300 hover:bg-white/5 cursor-pointer transition-colors">
-                  <FileArchive size={13} className="text-violet-400" />
-                  Upload ZIP
-                  <input type="file" className="hidden" accept=".zip" onChange={e => { const f = e.target.files?.[0]; if (f) handleZipUpload(f); setShowUploadMenu(false); e.target.value = '' }} />
-                </label>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-        <SuiteMenu />
-
-        <div className="ml-auto flex items-center gap-1.5 md:gap-2 flex-shrink-0">
+        <div className="ml-auto flex flex-shrink-0 items-center gap-1 md:gap-2">
           <BackendStatus />
           {!isSupabaseConfigured ? null : user ? (
-            <button onClick={() => supabase.auth.signOut()} title="Sign Out" aria-label="Sign out" className="p-1.5 rounded-lg transition-colors text-emerald-400 hover:bg-white/5">
-              <LogOut size={14} />
-            </button>
+            <button onClick={() => supabase.auth.signOut()} aria-label="Sign out" title="Sign out" className="btn-tool"><LogOut size={18} aria-hidden="true" /></button>
           ) : (
-            <button onClick={() => setIsAuthOpen(true)} className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors border border-indigo-500/30 text-indigo-400 hover:bg-indigo-500/10">
-              <LogIn size={12} /> <span className="hidden sm:inline">Sign In</span>
-            </button>
+            <button onClick={() => setIsAuthOpen(true)} aria-label="Sign in" className="btn-tool"><LogIn size={18} aria-hidden="true" /> <span className="hidden lg:inline">Sign in</span></button>
           )}
-
-          <button onClick={toggleHistory} aria-label="History" className={`flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-all ${showHistory ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'text-gray-400 hover:bg-white/5'}`}>
-            <History size={12} /> <span className="hidden sm:inline">History</span>
-          </button>
-
-          {review && <ExportButtons />}
-
-          {fixedCode && (
-            <button onClick={() => setShowComparison(!showComparison)} className={`flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-all ${showComparison ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/25' : 'border border-white/10 text-gray-400 hover:bg-white/5'}`}>
-              <Columns size={12} /> <span className="hidden sm:inline">Compare</span>
-            </button>
-          )}
-
-          <button onClick={handleReview} disabled={isLoading || !code.trim()} className="btn-primary flex items-center gap-1.5 text-xs py-1.5 px-3.5">
-            {isLoading ? <><RefreshCw size={12} className="animate-spin" />Analyzing...</> : <><Play size={12} />Review</>}
-          </button>
+          <button onClick={toggleHistory} aria-label="History" className="btn-tool"><History size={18} aria-hidden="true" /> <span className="hidden lg:inline">History</span></button>
+          {review && <ExportMenu />}
+          {reviewButton('hidden md:inline-flex')}
         </div>
-      </div>
+      </header>
 
-      {/* ══════════ MAIN LAYOUT ══════════ */}
-      <div className="flex border-b border-white/8 bg-[#0a0818] md:hidden" role="tablist" aria-label="Panel">
+      <div className="flex border-b border-neutral-800 bg-neutral-900 md:hidden" role="tablist" aria-label="Panel">
         {([['code', 'Code'], ['results', 'Results']] as const).map(([view, label]) => (
           <button
             key={view}
             role="tab"
             aria-selected={mobileView === view}
             onClick={() => setMobileView(view)}
-            className={`flex-1 py-3 text-xs font-semibold transition-colors ${mobileView === view ? 'border-b-2 border-indigo-500 text-indigo-300' : textMuted}`}
+            className={`flex-1 border-b-2 text-base font-semibold ${mobileView === view ? 'border-primary-400 text-primary-300' : 'border-transparent text-neutral-400'}`}
           >
             {label}{view === 'results' && review ? ` (${review.issues.length})` : ''}
           </button>
         ))}
       </div>
 
-      <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden w-full">
+      <main className="flex min-h-0 w-full flex-1 flex-col overflow-hidden md:flex-row">
         {files.length > 1 && (
-          <div className={`${mobileView === 'code' ? 'block' : 'hidden'} md:block flex-shrink-0 bg-[#0a0818]`}>
+          <div className={`${mobileView === 'code' ? 'block' : 'hidden'} flex-shrink-0 md:block`}>
             <FileExplorer />
           </div>
         )}
 
-        {/* Center: Editor area */}
-        <div 
-          className={`${mobileView === 'code' ? 'flex' : 'hidden'} md:flex flex-1 min-h-0 min-w-0 flex-col relative border-r ${panelBorderClass}`}
+        <div
+          className={`${mobileView === 'code' ? 'flex' : 'hidden'} relative min-h-0 min-w-0 flex-1 flex-col border-neutral-800 md:flex md:border-r`}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
         >
-          <AnimatePresence>
-            {isDragging && (
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 bg-indigo-500/8 backdrop-blur-sm z-50 flex items-center justify-center border-2 border-dashed border-indigo-500/60 m-4 rounded-2xl">
-                <div className="text-center">
-                  <Upload size={32} className="text-indigo-400 mx-auto mb-2" />
-                  <p className="text-indigo-300 font-bold">Drop files to review</p>
-                  <p className="text-gray-500 text-xs mt-1">or use Upload menu for ZIP / folder</p>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {isDragging && (
+            <div className="pointer-events-none absolute inset-3 z-50 flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-primary-400 bg-neutral-950/90">
+              <Upload size={32} className="mb-2 text-primary-400" aria-hidden="true" />
+              <p className="font-semibold text-white">Drop files to add them</p>
+            </div>
+          )}
 
-          <div className={`px-4 py-2 border-b ${panelHeaderClass} flex items-center justify-between`}>
-             <div className="flex min-w-0 items-center gap-2">
-                <FileCode size={12} className="flex-shrink-0 text-gray-500" aria-hidden="true" />
-                <span className="truncate text-xs font-semibold text-gray-400">
-                  {showComparison ? 'Original vs fixed' : (activeFile ?? 'Source code')}
-                </span>
-             </div>
-             {!showComparison && (
-               <button onClick={() => { setFiles([]); setCode(''); reset() }} className="flex-shrink-0 text-xs text-gray-400 hover:text-red-400 transition-colors">
-                 Clear all
-               </button>
-             )}
+          <div className="flex items-center gap-2 border-b border-neutral-800 px-3 py-1">
+            <FileCode size={16} className="flex-shrink-0 text-neutral-500" aria-hidden="true" />
+            <h1 className="min-w-0 truncate text-sm font-semibold tracking-normal text-neutral-300">
+              {fixedCode !== null ? 'Your code and the suggested fix' : (activeFile ?? 'Your code')}
+            </h1>
+            {fixedCode === null && (
+              <div className="ml-auto flex flex-shrink-0 items-center gap-1">
+                <select aria-label="Language" value={language} onChange={(e) => setLanguage(e.target.value)} className="cursor-pointer rounded-lg border border-neutral-700 bg-neutral-900 px-2 py-1.5 text-sm text-neutral-200">
+                  <option value={AUTO_LANGUAGE}>Detect language</option>
+                  {LANGUAGES.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+                </select>
+                <button onClick={clearAll} disabled={!code && !files.length} className="btn-tool">Clear</button>
+              </div>
+            )}
           </div>
 
-          <div className="flex-1 min-h-0">
-            {showComparison && fixedCode ? (
-              <DiffEditor height="100%" language={monacoLang} original={code} modified={fixedCode} theme="vs-dark"
-                options={{ readOnly: true, minimap: { enabled: false }, fontFamily: '"JetBrains Mono", monospace', fontSize: 13, renderSideBySide: true, ignoreTrimWhitespace: false }}
+          <div className="min-h-0 flex-1">
+            {fixedCode !== null ? (
+              <DiffEditor height="100%" language={monacoLang} original={code} modified={fixedCode} theme="codespectra"
+                options={{ readOnly: true, minimap: { enabled: false }, fontFamily: '"JetBrains Mono", monospace', fontSize: 14, renderSideBySide: window.innerWidth >= 1280, ignoreTrimWhitespace: false }}
               />
             ) : (
-              <Editor height="100%" language={monacoLang} value={code} onChange={(val) => setCode(val || '')} theme="vs-dark" onMount={handleEditorMount}
-                options={{ fontSize: 13, fontFamily: '"JetBrains Mono", monospace', minimap: { enabled: false }, automaticLayout: true, padding: { top: 16 } }}
+              <Editor height="100%" language={monacoLang} value={code} onChange={(val) => setCode(val || '')} theme="codespectra" onMount={handleEditorMount}
+                options={{ fontSize: 14, fontFamily: '"JetBrains Mono", monospace', minimap: { enabled: false }, automaticLayout: true, padding: { top: 12 } }}
               />
             )}
           </div>
-          
-          {showComparison && fixedCode && (
-            <div className="absolute bottom-6 right-6 z-10 flex gap-3">
-              <button
-                onClick={() => { setShowComparison(false); setFixedCode(null) }}
-                className="rounded-xl border border-white/15 bg-[#0d0a1f] px-5 py-3 font-semibold text-gray-200 hover:bg-[#1a1535]"
-              >
-                Discard
-              </button>
-              <button 
-                onClick={() => { setCode(fixedCode); setShowComparison(false); setFixedCode(null) }}
-                className="bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-500/30 px-6 py-3 rounded-xl font-bold flex items-center gap-2 transition-all hover:scale-105"
-              >
-                Accept fix
-              </button>
+
+          {fixedCode !== null && (
+            <div className="flex flex-shrink-0 gap-3 border-t border-neutral-800 bg-neutral-900 p-3 md:justify-end">
+              <button onClick={discardFix} className="btn-secondary flex-1 md:flex-none">Discard fix</button>
+              <button onClick={accept} className="btn-primary flex-1 md:flex-none">Accept fix</button>
             </div>
           )}
         </div>
 
-        {/* Right Sidebar: AI Panel */}
-        <div className={`${mobileView === 'results' ? 'flex' : 'hidden'} md:flex w-full md:w-[400px] flex-1 md:flex-none min-h-0 flex-col overflow-hidden bg-[#0a0818]`}>
-          <div className={`flex border-b ${panelBorderClass}`}>
-            <button 
-              onClick={() => setActiveTab('analysis')}
-              className={`flex-1 py-3 text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${activeTab === 'analysis' ? 'border-b-2 border-indigo-500 text-indigo-400' : textMuted}`}
-            >
-              <ListTodo size={13} /> Analysis
-            </button>
-            <button 
-              onClick={() => setActiveTab('chat')}
-              className={`flex-1 py-3 text-xs font-semibold flex items-center justify-center gap-2 transition-colors ${activeTab === 'chat' ? 'border-b-2 border-indigo-500 text-indigo-400' : textMuted}`}
-            >
-              <MessageSquare size={13} /> Chat
-            </button>
+        <div className={`${mobileView === 'results' ? 'flex' : 'hidden'} min-h-0 w-full flex-1 flex-col overflow-hidden md:flex md:w-[420px] md:flex-none`}>
+          <div className="flex border-b border-neutral-800" role="tablist" aria-label="Results">
+            {([['analysis', 'Review'], ['chat', 'Chat']] as const).map(([tab, label]) => (
+              <button
+                key={tab}
+                role="tab"
+                aria-selected={activeTab === tab}
+                onClick={() => setActiveTab(tab)}
+                className={`flex-1 border-b-2 py-2.5 text-base font-semibold md:text-sm ${activeTab === tab ? 'border-primary-400 text-primary-300' : 'border-transparent text-neutral-400 hover:text-white'}`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
-          <div className="flex-1 overflow-y-auto relative">
-            {activeTab === 'analysis' ? (
-              <div className="p-4 space-y-5">
-                
-                <div className="rounded-xl border border-white/8 bg-white/3 overflow-hidden">
-                  <button 
-                    onClick={() => setShowSettings(!showSettings)}
-                    className="w-full px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-gray-500 hover:text-gray-300 transition-colors"
-                  >
-                    <div className="flex items-center gap-2"><Settings size={12}/> Custom Review Rules</div>
-                    <ChevronDown size={13} className={`transform transition-transform ${showSettings ? 'rotate-180' : ''}`} />
-                  </button>
-                  <AnimatePresence>
-                    {showSettings && (
-                      <motion.div initial={{ height: 0 }} animate={{ height: 'auto' }} exit={{ height: 0 }} className="overflow-hidden">
-                        <div className="p-4 pt-0 border-t border-white/5">
-                          <textarea
-                            value={customInstructions}
-                            onChange={(e) => setCustomInstructions(e.target.value)}
-                            placeholder="e.g. Focus strictly on performance. Ignore style."
-                            className="w-full text-xs p-3 rounded-lg focus:outline-none resize-none h-20 bg-black/30 text-gray-300 border border-white/8 focus:border-indigo-500/50 placeholder-gray-600"
-                          />
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {activeTab === 'chat' ? <ChatPanel /> : (
+              <div className="space-y-6 p-4">
                 {error && (
-                  <div className="rounded-xl p-4 flex gap-3 bg-red-950/30 border border-red-900/30 text-red-400">
-                    <AlertCircle size={15} className="flex-shrink-0 mt-0.5" />
+                  <div role="alert" className="flex gap-3 rounded-xl border border-red-900 bg-red-950 p-4 text-red-200">
+                    <AlertCircle size={18} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
                     <p className="text-sm">{error}</p>
                   </div>
                 )}
 
-                {isLoading && <LoadingSkeleton />}
+                {isLoading && <ReviewProgress onCancel={() => reviewControllerRef.current?.abort()} />}
 
-                {!isLoading && !review && !error && (
-                  <div className="text-center py-20 px-6">
-                    <div className="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center mx-auto mb-4">
-                      <Play size={22} className="text-indigo-400" />
-                    </div>
-                    <p className="font-bold text-gray-300 mb-2">Ready to Review</p>
-                    <p className="text-xs text-gray-400 leading-relaxed">
-                      Write code, upload files/ZIP/folder, or import from GitHub. Press Ctrl+Enter to analyze.
+                {!isLoading && !review && (
+                  <div>
+                    <h2 className="text-lg font-bold text-white">Ready when you are</h2>
+                    <p className="mt-1 text-neutral-300 md:text-sm">
+                      {files.length > 1 ? 'Open the file you want checked from the list, then press Review' : 'Paste code over the sample, or use Add code to bring in files. Then press Review'}<span className="hidden md:inline"> or Ctrl+Enter</span>.
                     </p>
                   </div>
                 )}
 
                 {review && !isLoading && (
-                  <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-5">
+                  <>
                     {review.engine && review.engine !== 'ai' && (
-                      <p className="flex gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-xs text-amber-200">
-                        <Info size={14} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
+                      <p className="flex gap-2 rounded-xl border border-amber-900 bg-amber-950 p-3 text-sm text-amber-200">
+                        <Info size={16} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
                         {review.engine === 'static'
                           ? 'Basic checks only. The AI model is unavailable right now, so run the review again later for a full result.'
                           : 'Demo mode. This is a sample result, not a review of your code.'}
                       </p>
                     )}
-                    <div className="glass-card rounded-2xl p-4">
-                      <p className="text-xs font-semibold mb-2 text-gray-400">Summary</p>
-                      <p className="text-sm text-gray-300">{review.summary}</p>
-                    </div>
                     {/* A handful of pattern checks cannot justify a quality score. */}
                     {review.engine !== 'static' && <ScoreCards scores={review.scores} overallScore={review.overall_score} />}
-                    <IssuesList onIssueClick={handleIssueClick} onFixReady={() => setMobileView('code')} />
-                  </motion.div>
+                    <p className="text-neutral-200 md:text-sm">{review.summary}</p>
+                    <IssuesList onIssueClick={showLine} onFixReady={() => setMobileView('code')} />
+                  </>
+                )}
+
+                {!isLoading && (
+                  <details className="border-t border-neutral-800 pt-4">
+                    <summary className="tap cursor-pointer py-1 text-sm font-semibold text-neutral-300 hover:text-white">More options</summary>
+                    <label htmlFor="review-rules" className="mt-3 block text-sm font-medium text-neutral-300">Rules for the reviewer</label>
+                    <textarea
+                      id="review-rules"
+                      value={customInstructions}
+                      onChange={(e) => setCustomInstructions(e.target.value)}
+                      placeholder="Focus on performance. Ignore style."
+                      className="field mt-1.5 h-24 resize-none"
+                    />
+                  </details>
                 )}
               </div>
-            ) : (
-              <ChatPanel />
             )}
           </div>
         </div>
-      </div>
+      </main>
+
+      {/* Phones: the main action stays under the thumb. */}
+      {fixedCode === null && !(mobileView === 'results' && activeTab === 'chat') && (
+        <div className="flex-shrink-0 border-t border-neutral-800 bg-neutral-900 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
+          {reviewButton('w-full py-3')}
+        </div>
+      )}
     </div>
   )
 }

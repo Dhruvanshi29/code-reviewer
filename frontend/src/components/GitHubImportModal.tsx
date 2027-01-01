@@ -1,35 +1,45 @@
-import { useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { X, GitBranch as Github, Loader2 } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { useReviewStore } from '../store/reviewStore'
 import { importFromGitHub } from '../lib/githubImport'
 import { mergeFiles } from '../lib/sourceFiles'
 import { useToast } from '../lib/toastContext'
-import { useFocusTrap } from '../hooks/useFocusTrap'
+import Dialog from './Dialog'
 
-interface GitHubImportModalProps {
+interface Props {
   isOpen: boolean
   onClose: () => void
 }
 
-export default function GitHubImportModal({ isOpen, onClose }: GitHubImportModalProps) {
+export default function GitHubImportModal({ isOpen, onClose }: Props) {
   const [url, setUrl] = useState('')
-  const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const modalRef = useFocusTrap<HTMLDivElement>(isOpen, onClose)
-
+  /** Null while idle. Total is 0 until GitHub has listed the files. */
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const controller = useRef<AbortController | null>(null)
   const { files, setFiles, openFile } = useReviewStore()
   const { toast } = useToast()
 
+  if (!isOpen) return null
+
+  const close = () => {
+    controller.current?.abort()
+    setError(null)
+    onClose()
+  }
+
   const handleImport = async (e: React.FormEvent) => {
     e.preventDefault()
-    setLoading(true)
+    const current = new AbortController()
+    controller.current = current
+    setProgress({ done: 0, total: 0 })
     setError(null)
-
     try {
-      const { files: imported, omitted } = await importFromGitHub(url)
+      const { files: imported, omitted } = await importFromGitHub(url, {
+        signal: current.signal,
+        onProgress: (done, total) => setProgress({ done, total }),
+      })
       const { files: merged, accepted, skipped } = mergeFiles(files, imported)
-      if (!accepted.length) throw new Error('These files exceed the 2 MB project limit.')
+      if (!accepted.length) throw new Error('These files are over the 2 MB project limit. Try a link to one folder.')
       setFiles(merged)
       openFile(accepted[0].name)
       const left = omitted + skipped
@@ -41,88 +51,48 @@ export default function GitHubImportModal({ isOpen, onClose }: GitHubImportModal
       onClose()
       setUrl('')
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to fetch code from GitHub.")
+      if (!current.signal.aborted) setError(err instanceof Error ? err.message : 'GitHub did not respond. Try again.')
     } finally {
-      setLoading(false)
+      setProgress(null)
     }
   }
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center" role="dialog" aria-modal="true" aria-labelledby="github-import-title">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-          />
-          <motion.div
-            ref={modalRef}
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="relative w-full max-w-lg bg-[#080812] border border-gray-800 rounded-2xl shadow-2xl overflow-hidden p-6"
-          >
-            <button
-              onClick={onClose}
-              aria-label="Close"
-              className="absolute top-4 right-4 text-gray-400 hover:text-white transition-colors"
-            >
-              <X size={20} />
-            </button>
+    <Dialog title="Import from GitHub" onClose={close}>
+      <form onSubmit={handleImport}>
+        <label htmlFor="github-url" className="block text-sm font-medium text-neutral-200">Repository or file link</label>
+        <input
+          id="github-url"
+          data-autofocus
+          type="text"
+          inputMode="url"
+          autoComplete="off"
+          required
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          aria-describedby="github-url-hint"
+          className="field mt-1.5"
+          placeholder="https://github.com/user/repo"
+        />
+        <p id="github-url-hint" className="mt-2 text-sm text-neutral-400">Public repositories only, up to 80 source files.</p>
 
-            <div className="flex items-center gap-3 mb-6">
-              <div className="p-2 bg-gray-800 rounded-xl">
-                <Github size={24} className="text-white" />
-              </div>
-              <h2 id="github-import-title" className="text-xl font-bold text-white">Import from GitHub</h2>
+        {error && <p role="alert" className="mt-3 text-sm text-red-300">{error}</p>}
+        {progress && (
+          <div className="mt-4">
+            <p role="status" className="text-sm text-neutral-200">
+              {progress.total ? `Downloaded ${progress.done} of ${progress.total} files` : 'Finding source files'}
+            </p>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-neutral-800" aria-hidden="true">
+              <div className="h-full bg-primary-400 transition-[width]" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 4}%` }} />
             </div>
+          </div>
+        )}
 
-            {error && (
-              <div className="bg-red-500/10 border border-red-500/20 text-red-400 text-sm p-3 rounded-lg mb-4">
-                {error}
-              </div>
-            )}
-
-            <form onSubmit={handleImport} className="space-y-4">
-              <div>
-                <label htmlFor="github-url" className="block text-sm font-medium text-gray-300 mb-1.5">Repository or file link</label>
-                <input
-                  id="github-url"
-                  type="text"
-                  inputMode="url"
-                  required
-                  value={url}
-                  onChange={e => setUrl(e.target.value)}
-                  className="w-full bg-gray-900 border border-gray-800 text-white rounded-xl px-4 py-2.5 focus:outline-none focus:border-primary-500 transition-colors"
-                  placeholder="https://github.com/user/repo"
-                />
-                <p className="mt-2 text-xs text-gray-400">Public repositories only. Whole repositories import up to 80 source files.</p>
-              </div>
-
-              <div className="flex justify-end gap-3 mt-6">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-4 py-2 rounded-xl text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={loading || !url.trim()}
-                  className="bg-primary-600 hover:bg-primary-500 text-white font-semibold px-6 py-2 rounded-xl transition-colors flex items-center gap-2 disabled:opacity-70"
-                >
-                  {loading && <Loader2 size={16} className="animate-spin" />}
-                  {loading ? 'Importing…' : 'Import'}
-                </button>
-              </div>
-            </form>
-          </motion.div>
+        <div className="mt-6 flex justify-end gap-3">
+          <button type="button" onClick={close} className="btn-secondary">Cancel</button>
+          <button type="submit" disabled={progress !== null || !url.trim()} className="btn-primary">{progress ? 'Importing' : 'Import'}</button>
         </div>
-      )}
-    </AnimatePresence>
+      </form>
+    </Dialog>
   )
 }

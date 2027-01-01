@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from typing import List, Any, Optional
 from fastapi import FastAPI, HTTPException, Request, Depends, Query
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import ValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.exceptions import RequestValidationError
 from dotenv import load_dotenv
@@ -171,6 +172,9 @@ def _traversal(files: List[Any], supplied: Optional[dict]) -> dict:
     return build_static_graph(files)
 
 
+UNREADABLE_REPLY = "The AI sent back an answer we could not read. Please try again."
+
+
 def _service_http_exception(error: Exception) -> HTTPException:
     """Preserve deliberate HTTP status codes while hiding unexpected details."""
     if isinstance(error, HTTPException):
@@ -178,6 +182,8 @@ def _service_http_exception(error: Exception) -> HTTPException:
     if isinstance(error, LLMUnavailableError):
         return HTTPException(status_code=503, detail=str(error))
     logger.error("Request failed", exc_info=error)
+    if isinstance(error, ValidationError):
+        return HTTPException(status_code=502, detail=UNREADABLE_REPLY)
     return HTTPException(status_code=500, detail=scrub_error_message(str(error)))
 
 
@@ -346,6 +352,7 @@ Return ONLY the JSON, no markdown, no explanation."""
             model=DEFAULT_GROQ_MODEL,
             messages=[{"role": "user", "content": prompt}],
             temperature=0.2,
+            response_format={"type": "json_object"},
         )
 
     try:
@@ -540,7 +547,7 @@ def review_code(
         )
         raise
     except json.JSONDecodeError:
-        raise HTTPException(status_code=502, detail="AI returned invalid JSON. Please try again.")
+        raise HTTPException(status_code=502, detail=UNREADABLE_REPLY)
     except Exception as e:
         logger.exception("review_code failed")
         record_replay(
