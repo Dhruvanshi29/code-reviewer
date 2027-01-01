@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Iterable, Optional
 
 from models import FileEntry
@@ -16,20 +17,25 @@ class EvidenceMatch:
     relevance_score: float
 
 
-def _find_snippet(content: str, needle: str) -> tuple[Optional[int], Optional[int], str]:
-    if not needle:
-        lines = content.splitlines()
-        snippet = "\n".join(lines[: min(6, len(lines))])
-        return 1 if lines else None, min(6, len(lines)) if lines else None, snippet
-
+@lru_cache(maxsize=4)
+def _searchable(content: str) -> tuple[list[str], str]:
+    # Kept between calls: one file is searched once for every symbol in it.
     lines = content.splitlines()
-    for index, line in enumerate(lines, start=1):
-        if needle.lower() in line.lower():
-            start = max(1, index - 1)
-            end = min(len(lines), index + 1)
-            snippet = "\n".join(lines[start - 1 : end])
-            return start, end, snippet
-    return None, None, ""
+    return lines, "\n".join(line.lower() for line in lines)
+
+
+def _find_snippet(content: str, needle: str) -> tuple[Optional[int], Optional[int], str]:
+    lines, lowered = _searchable(content)
+    if not needle:
+        end = min(6, len(lines))
+        return (1, end, "\n".join(lines[:end])) if lines else (None, None, "")
+
+    position = lowered.find(needle.lower())
+    if position < 0:
+        return None, None, ""
+    index = lowered.count("\n", 0, position) + 1
+    start, end = max(1, index - 1), min(len(lines), index + 1)
+    return start, end, "\n".join(lines[start - 1 : end])
 
 
 def extract_evidence(

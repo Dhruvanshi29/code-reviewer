@@ -9,6 +9,8 @@ import ast
 import re
 from typing import Any, Dict, List
 
+from services.static_graph import parse_python
+
 _ANY = ()
 _PY = ("python",)
 _JS = ("javascript", "typescript")
@@ -31,9 +33,9 @@ _RULES = [
      "Unpickling untrusted data can run arbitrary code.", "Use JSON, or only unpickle data you created."),
     (_PY, r"\bverify\s*=\s*False\b", "Security", "High",
      "TLS certificate checks are turned off.", "Remove verify=False, or point it at your CA bundle."),
-    (_PY, r"\byaml\.load\s*\((?![^)\n]*Safe)", "Security", "Medium",
+    (_PY, r"\byaml\.load\s*\((?![^)\n]{0,300}Safe)", "Security", "Medium",
      "yaml.load can construct arbitrary objects.", "Use yaml.safe_load."),
-    (_PY, r"^\s*except\s*:", "Bugs", "Medium",
+    (_PY, r"^[ \t]*except\s*:", "Bugs", "Medium",
      "A bare except also hides KeyboardInterrupt and real bugs.", "Catch the specific exceptions you expect."),
     (_PY, r"[=!]=\s*None\b", "Style", "Low", "None is compared with == or !=.", "Use `is None` or `is not None`."),
     (_JS, r"\.innerHTML\s*=(?!=)", "Security", "High",
@@ -42,11 +44,11 @@ _RULES = [
      "Raw HTML is rendered in React.", "Sanitize it first, or render it as text."),
     (_JS, r"(?<![=!<>])[=!]=(?!=)\s*(?!null\b)", "Bugs", "Low",
      "Loose equality converts types before comparing.", "Use === or !==."),
-    (_JS, r"^\s*var\s", "Style", "Low", "var is function-scoped and easy to misuse.", "Use const or let."),
+    (_JS, r"^[ \t]*var\s", "Style", "Low", "var is function-scoped and easy to misuse.", "Use const or let."),
     (_JS, r"\bconsole\.log\s*\(", "Best Practices", "Low", "Leftover console.log call.", "Remove it or use a logger."),
     (("java",), r"\.printStackTrace\s*\(", "Best Practices", "Low",
      "printStackTrace writes to stderr and loses context.", "Log the exception with a logger."),
-    (("java", "kotlin"), r"catch\s*\([^)]*\)\s*\{\s*\}", "Bugs", "Medium",
+    (("java", "kotlin"), r"catch\s*\([^)]{0,300}\)\s*\{\s*\}", "Bugs", "Medium",
      "An exception is swallowed silently.", "Handle it, or log and rethrow."),
     (_ANY, r"\b(?:TODO|FIXME|HACK)\b", "Best Practices", "Low", "Unfinished work is marked here.", "Resolve it or track it as an issue."),
 ]
@@ -59,8 +61,8 @@ _MAX_PER_RULE = 5
 
 def _python_ast_issues(code: str) -> List[Dict[str, Any]]:
     try:
-        tree = ast.parse(code)
-    except (SyntaxError, ValueError, RecursionError) as exc:
+        tree = parse_python(code)
+    except (SyntaxError, ValueError, RecursionError, MemoryError) as exc:
         line = getattr(exc, "lineno", None) or 1
         reason = getattr(exc, "msg", None) or "invalid source"
         return [_issue(line, "Bugs", "High", f"This does not parse as Python: {reason}.", "Fix the syntax error first.")]

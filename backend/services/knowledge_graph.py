@@ -19,18 +19,22 @@ from platform_schemas import (
     NodeType,
 )
 from services.evidence_support import extract_evidence
-from services.static_graph import build_static_graph, dependents_of
+from services.static_graph import build_static_graph, dependents_of, parse_python
 
 
 PYTHON_API_DECORATORS = {"get", "post", "put", "delete", "patch"}
 SCRIPT_IMPORT_RE = re.compile(
-    r"""import\s+(?:type\s+)?(?:[\w*\s{},]+)\s+from\s+['"]([^'"]+)['"]|require\(\s*['"]([^'"]+)['"]\s*\)"""
+    r"""\bimport\s(?:(?!\bimport\b)[\w*\s{},])+\sfrom\s+['"]([^'"]+)['"]|require\(\s*['"]([^'"]+)['"]\s*\)"""
 )
-SCRIPT_FUNCTION_RE = re.compile(r"^\s*(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_][A-Za-z0-9_]*)", re.MULTILINE)
-SCRIPT_CONST_FUNCTION_RE = re.compile(r"^\s*(?:export\s+)?const\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:async\s*)?\(", re.MULTILINE)
-SCRIPT_CLASS_RE = re.compile(r"^\s*(?:export\s+)?class\s+([A-Za-z_][A-Za-z0-9_]*)", re.MULTILINE)
-SCRIPT_TEST_RE = re.compile(r"^\s*(?:it|test)\(\s*['\"]([^'\"]+)['\"]", re.MULTILINE)
+SCRIPT_FUNCTION_RE = re.compile(r"^[ \t]*(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_][A-Za-z0-9_]*)", re.MULTILINE)
+SCRIPT_CONST_FUNCTION_RE = re.compile(r"^[ \t]*(?:export\s+)?const\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:async\s*)?\(", re.MULTILINE)
+SCRIPT_CLASS_RE = re.compile(r"^[ \t]*(?:export\s+)?class\s+([A-Za-z_][A-Za-z0-9_]*)", re.MULTILINE)
+SCRIPT_TEST_RE = re.compile(r"^[ \t]*(?:it|test)\(\s*['\"]([^'\"]+)['\"]", re.MULTILINE)
 HTTP_LITERAL_RE = re.compile(r"""['"](/[^'"]*)['"]""")
+
+# Each symbol costs a search through its file, so a repository made of nothing
+# but tiny imports would otherwise run for minutes.
+MAX_SYMBOLS = 10_000
 
 
 def _now() -> datetime:
@@ -138,9 +142,9 @@ def _extract_python_symbols(file: FileEntry) -> dict[str, Any]:
     apis: list[dict[str, Any]] = []
 
     try:
-        tree = ast.parse(file.content)
+        tree = parse_python(file.content)
         _attach_ast_parents(tree)
-    except SyntaxError:
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
         return {"imports": imports, "functions": functions, "classes": classes, "apis": apis}
 
     for node in ast.walk(tree):
@@ -224,6 +228,7 @@ def build_repository_knowledge_graph(repository_key: str, repository_url: str | 
     edges: list[KnowledgeGraphEdge] = []
     dependency_nodes_by_name: dict[str, str] = {}
     owner_nodes_by_name: dict[str, str] = {}
+    symbols_left = MAX_SYMBOLS
 
     def add_node(node: KnowledgeGraphNode) -> None:
         nodes.setdefault(node.id, node)
@@ -291,6 +296,11 @@ def build_repository_knowledge_graph(repository_key: str, repository_url: str | 
             symbol_data = _extract_script_symbols(file)
         else:
             symbol_data = {"imports": [], "functions": [], "classes": [], "apis": []}
+
+        symbol_data["imports"] = list(dict.fromkeys(symbol_data["imports"]))
+        for kind, found in symbol_data.items():
+            symbol_data[kind] = found[:symbols_left]
+            symbols_left -= len(symbol_data[kind])
 
         internal_import_targets: set[str] = set()
         for import_name in symbol_data["imports"]:

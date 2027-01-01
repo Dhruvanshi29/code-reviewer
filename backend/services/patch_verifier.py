@@ -10,8 +10,8 @@ DANGEROUS_COMMAND_PATTERNS = [
     re.compile(r"\bGRANT\s+ALL\b", re.IGNORECASE),
     re.compile(r"\bexec(?:ute)?\s*\(", re.IGNORECASE),
     re.compile(r"\b(?:xp_cmdshell|sp_executesql)\b", re.IGNORECASE),
-    re.compile(r"\bcurl\b.+\|\s*(?:sh|bash|zsh)\b", re.IGNORECASE),
-    re.compile(r"\bwget\b.+\|\s*(?:sh|bash|zsh)\b", re.IGNORECASE),
+    re.compile(r"\bcurl\b.{1,500}?\|\s*(?:sh|bash|zsh)\b", re.IGNORECASE),
+    re.compile(r"\bwget\b.{1,500}?\|\s*(?:sh|bash|zsh)\b", re.IGNORECASE),
     re.compile(r"\bInvoke-Expression\b|\biex\s+\(", re.IGNORECASE),
     re.compile(r":\(\)\s*\{\s*:\|:&\s*\};:", re.IGNORECASE),  # fork bomb
     re.compile(r"\bmkfs(?:\.[a-z0-9]+)?\b", re.IGNORECASE),

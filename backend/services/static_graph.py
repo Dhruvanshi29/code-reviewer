@@ -6,17 +6,28 @@ caller sends no `traversal_data`.
 """
 from __future__ import annotations
 
+import ast
 import posixpath
 import re
 from typing import Any, Dict, Iterable, List, Optional
 
-_PY_IMPORT = re.compile(r"^\s*import\s+([\w., ]+)", re.MULTILINE)
-_PY_FROM = re.compile(r"^\s*from\s+(\.*[\w.]*)\s+import\s+\(?([^\n)]+)", re.MULTILINE)
-_JS_IMPORT = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"]([^'"\n]+)['"]""")
-_JVM_IMPORT = re.compile(r"^\s*import\s+(?:static\s+)?([\w.]+)", re.MULTILINE)
+_PY_IMPORT = re.compile(r"^[ \t]*import\s+([\w., ]+)", re.MULTILINE)
+_PY_FROM = re.compile(r"^[ \t]*from\s+([\w.]*)\s+import\s+\(?([^\n)]+)", re.MULTILINE)
+_JS_IMPORT = re.compile(r"""(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\brequire\s*\(\s*)['"]([^'"\n]+)['"]""")
+_JVM_IMPORT = re.compile(r"^[ \t]*import\s+(?:static\s+)?([\w.]+)", re.MULTILINE)
 
 _JS_EXT = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".vue", ".svelte")
 _JS_SUFFIXES = ("",) + _JS_EXT + tuple(f"/index{ext}" for ext in _JS_EXT)
+
+
+_ENDLESS_NAME = re.compile(r"(?:\.[\s\\]*\w+[\s\\]*){200}")
+
+
+def parse_python(code: str) -> ast.Module:
+    """`ast.parse`, refusing the one input it takes minutes over: `import a.a.a...`"""
+    if _ENDLESS_NAME.search(code):
+        raise ValueError("a dotted name is too long")
+    return ast.parse(code)
 
 
 def _norm(path: str) -> str:
@@ -54,7 +65,7 @@ def _python(source: str, content: str, names: List[str]) -> Iterable[tuple[Optio
                 yield hit, hit
         elif base:
             modules.append(base.replace("/", "."))
-    for module in modules:
+    for module in dict.fromkeys(modules):
         path = module.replace(".", "/")
         yield (
             _find_suffix(f"{path}.py", names, source) or _find_suffix(f"{path}/__init__.py", names, source),
