@@ -81,7 +81,7 @@ export default function ChatPanel() {
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4" role="log" aria-label="Conversation">
         {messages.length === 0 && !busy && (
           <div>
-            <h2 className="text-lg font-bold text-white">Ask about your code</h2>
+            <h2 className="text-lg font-bold text-white">Ask the AI about your code</h2>
             <p className="mt-1 text-sm text-neutral-300">Answers use the code in the editor and your latest review.</p>
             <div className="mt-4 flex flex-col items-start gap-2">
               {STARTERS.map((question) => (
@@ -93,7 +93,7 @@ export default function ChatPanel() {
 
         {messages.map((message, i) => (
           <div key={i} className={message.role === 'user' ? 'ml-8 rounded-xl bg-neutral-800 px-3.5 py-2.5' : ''}>
-            <p className="sr-only">{message.role === 'user' ? 'You' : 'CodeSpectra'}</p>
+            <p className="sr-only">{message.role === 'user' ? 'You' : 'AI'}</p>
             <div className="text-neutral-100 md:text-sm md:leading-relaxed"><MessageText text={message.content} /></div>
           </div>
         ))}
@@ -122,7 +122,7 @@ export default function ChatPanel() {
             e.preventDefault()
             void send(draft)
           }}
-          placeholder="Ask a question"
+          placeholder="Ask the AI a question"
           aria-label="Your question"
           rows={Math.min(5, draft.split('\n').length)}
           maxLength={8000}

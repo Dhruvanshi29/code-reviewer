@@ -32,6 +32,9 @@ configureMonaco()
 
 type UploadEntry = { name: string; content: string }
 
+// Monaco's own shortcut for letting Tab leave the editor.
+const EXIT_KEYS = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Ctrl+Shift+M' : 'Ctrl+M'
+
 export default function AppPage() {
   const { toast } = useToast()
   const {
@@ -377,14 +380,18 @@ export default function AppPage() {
             )}
           </div>
 
-          <div className="min-h-0 flex-1">
+          <div className="group relative min-h-0 flex-1">
+            {/* Tab indents in the editor, so keyboard users need to be told the way out. */}
+            <p id="editor-exit" className="pointer-events-none absolute bottom-2 right-5 z-10 hidden rounded-lg border border-neutral-700 bg-neutral-900 px-2.5 py-1 text-xs text-neutral-200 md:group-focus-within:block">
+              Press {EXIT_KEYS}, then Tab, to leave the editor
+            </p>
             {fixedCode !== null ? (
               <DiffEditor height="100%" language={monacoLang} original={code} modified={fixedCode} theme="codespectra"
                 options={{ readOnly: true, minimap: { enabled: false }, fontFamily: '"JetBrains Mono", monospace', fontSize: 14, renderSideBySide: window.innerWidth >= 1280, ignoreTrimWhitespace: false }}
               />
             ) : (
               <Editor height="100%" language={monacoLang} value={code} onChange={(val) => setCode(val || '')} theme="codespectra" onMount={handleEditorMount}
-                options={{ fontSize: 14, fontFamily: '"JetBrains Mono", monospace', minimap: { enabled: false }, automaticLayout: true, padding: { top: 12 } }}
+                options={{ fontSize: 14, fontFamily: '"JetBrains Mono", monospace', minimap: { enabled: false }, automaticLayout: true, padding: { top: 12 }, ariaLabel: `Your code. Press ${EXIT_KEYS}, then Tab, to leave the editor` }}
               />
             )}
           </div>
