@@ -3,6 +3,7 @@ from typing import List, Dict, Any
 
 from models import FileEntry
 from services.groq_config import DEFAULT_GROQ_MODEL, USE_MOCK, LLMUnavailableError, client, extract_json_payload
+from services.repo_context import repository_context
 
 
 class CrossFileAnalyzer:
@@ -39,8 +40,7 @@ Focus on:
 3. Circular dependencies
 
 Relationships: {json.dumps(traversal_data.get('relationships', {}))}
-Files Content snippet:
-{"".join([f'File {f.name} (length {len(f.content)})\n' for f in files])}
+{repository_context(files)}
 
 Respond ONLY with a valid JSON object matching this schema:
 {{
