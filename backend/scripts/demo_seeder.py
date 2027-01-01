@@ -1,10 +1,9 @@
+import os
+
 import psycopg2
-import urllib.parse
 import json
 
-# Need to urlencode the password because it contains an '@'
-password = urllib.parse.quote_plus('Dhruvanshi@1234')
-conn_string = f"postgresql://postgres:{password}@db.wccinnggmsefvwiwqgdi.supabase.co:5432/postgres"
+conn_string = os.environ["DATABASE_URL"]
 
 def seed_demo_data():
     try:
