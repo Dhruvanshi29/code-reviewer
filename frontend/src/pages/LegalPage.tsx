@@ -16,7 +16,7 @@ function Legal({ title, intro, children }: { title: string; intro: string; child
   return (
     <div className="mx-auto max-w-3xl px-4 py-6 md:px-6">
       <title>{`${title}: CodeSpectra AI`}</title>
-      <header><Link to="/" aria-label="CodeSpectra AI home" className="tap inline-flex items-center"><Logo /></Link></header>
+      <header className="flex"><Logo /></header>
       <main className="py-8">
         <h1 className="text-3xl font-bold text-white">{title}</h1>
         <p className="mt-4 rounded-lg border border-amber-800 bg-amber-950 px-4 py-3 text-amber-200">
