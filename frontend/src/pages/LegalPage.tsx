@@ -4,6 +4,8 @@ import Logo from '../components/Logo'
 
 // DRAFT for the owner's review. Every statement here describes what the code
 // does today: change this page in the same commit as the code it describes.
+// It assumes the live setup: no accounts (Supabase not set) and NVIDIA as the only
+// AI provider. Update it before changing either.
 
 const ISSUES = 'https://github.com/Dhruvanshi29/code-reviewer/issues'
 const link = 'font-medium text-primary-300 underline underline-offset-4 hover:text-primary-200'
@@ -42,29 +44,26 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 
 export function PrivacyPage() {
   return (
-    <Legal title="Privacy policy" intro="What CodeSpectra AI collects, where it goes and how long it stays.">
+    <Legal title="Privacy policy" intro="What CodeSpectra AI collects, where it goes and how long it stays. There are no accounts, so we do not ask for your name or email address.">
       <Part title="What we collect">
         <ul>
           <li><strong className="text-white">Code you send.</strong> The code and files you submit, your instructions and your chat messages.</li>
           <li><strong className="text-white">Results.</strong> Reviews, scans and other answers made from your code.</li>
-          <li><strong className="text-white">Account details, if you sign up.</strong> Your email address and password. Supabase handles sign-in and our server never receives your password.</li>
           <li><strong className="text-white">A random browser ID.</strong> It links your workflow runs and scans to your browser.</li>
-          <li><strong className="text-white">A usage log.</strong> The action, time, outcome and AI usage of some requests, with your account ID if you are signed in.</li>
+          <li><strong className="text-white">A usage log.</strong> The action, time, outcome and AI usage of some requests. It does not include your name or IP address.</li>
           <li><strong className="text-white">Your IP address.</strong> Our server uses it to limit how many requests one visitor can make. Our hosting companies also see it.</li>
         </ul>
       </Part>
       <Part title="Where it is kept">
         <ul>
-          <li><strong className="text-white">In your browser.</strong> Your draft, imported files, review history and browser ID. Review history stays in the browser after you sign out.</li>
+          <li><strong className="text-white">In your browser.</strong> Your draft, imported files, review history and browser ID.</li>
           <li><strong className="text-white">In our database.</strong> Workflow runs, including the full files you ran them on, scan results, the usage log, and details of some requests that failed.</li>
-          <li><strong className="text-white">In Supabase, if you are signed in.</strong> Your review history, including the reviewed code.</li>
           <li><strong className="text-white">In server memory.</strong> Recent AI answers, for up to 7 days, so the same question is not paid for twice.</li>
         </ul>
       </Part>
       <Part title="Who receives it">
         <ul>
-          <li><strong className="text-white">NVIDIA</strong> runs the AI models and receives the code and messages to be analysed. Groq may receive them instead when NVIDIA is not available.</li>
-          <li><strong className="text-white">Supabase</strong> stores accounts and signed-in review history.</li>
+          <li><strong className="text-white">NVIDIA</strong> runs the AI models and receives the code and messages to be analysed.</li>
           <li><strong className="text-white">Render and Vercel</strong> host the server and this website.</li>
           <li><strong className="text-white">Google</strong> serves our fonts, so it sees your IP address when a page loads.</li>
           <li><strong className="text-white">GitHub</strong> receives your request when you import a repository.</li>
@@ -77,8 +76,8 @@ export function PrivacyPage() {
         <p>There is no automatic deletion from our database yet. Workflow runs, results and logs stay until we remove them.</p>
       </Part>
       <Part title="Seeing or deleting your data">
-        <p>Delete a review from History to remove it from this browser and, if you are signed in, from your account. Clearing this site's data in your browser removes everything kept there.</p>
-        <p>For anything else, including deleting your account or workflow runs, <a href={ISSUES} target="_blank" rel="noopener noreferrer" className={link}>open a GitHub issue</a>. Issues are public, so do not put personal details or code in one.</p>
+        <p>Delete a review from History to remove it from this browser. Clearing this site's data in your browser removes everything kept there.</p>
+        <p>For anything else, including deleting your workflow runs, <a href={ISSUES} target="_blank" rel="noopener noreferrer" className={link}>open a GitHub issue</a>. Issues are public, so do not put personal details or code in one.</p>
       </Part>
       <Part title="Children">
         <p>CodeSpectra AI is not meant for children under 13.</p>

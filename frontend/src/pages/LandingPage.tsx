@@ -123,7 +123,7 @@ export default function LandingPage() {
           <h2 className="text-2xl font-bold text-white md:text-3xl">What happens to your code</h2>
           <div className="mt-4 max-w-prose space-y-3 text-neutral-300">
             <p>To review it, your code goes to our server and on to an AI model hosted by NVIDIA. Our server keeps analysis results, the files you run a workflow on, and details of some requests that fail.</p>
-            <p>Your draft, imported files and review history are saved in this browser. If you sign in, your review history is also saved to your account. The <Link to="/privacy" className={textLink}>privacy policy</Link> has the details.</p>
+            <p>Your draft, imported files and review history are saved in this browser. The <Link to="/privacy" className={textLink}>privacy policy</Link> has the details.</p>
             <p>Leave out passwords and keys, and only send code you are allowed to share. AI notes can be wrong, so read each fix before you accept it.</p>
           </div>
         </section>
