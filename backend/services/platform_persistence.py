@@ -97,7 +97,6 @@ def save_snapshot(
     snapshot_key: str,
     file_hashes: dict,
     changed_files: list[str],
-    git_diff_files: list[str],
     result: dict,
 ) -> AnalysisSnapshotRecord:
     existing = get_snapshot_by_key(session, snapshot_key)
@@ -108,7 +107,6 @@ def save_snapshot(
         snapshot_key=snapshot_key,
         file_hashes=file_hashes,
         changed_files=changed_files,
-        git_diff_files=git_diff_files,
         result=result,
     )
     session.add(record)

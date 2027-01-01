@@ -52,7 +52,7 @@ router = APIRouter(prefix="/platform", tags=["Platform"])
 
 def _run_scan_pipeline(request: SecurityScanRequest, session: Session) -> SecurityScanResponse:
     previous = get_latest_snapshot(session, request.repository_key)
-    diff = build_analysis_diff(request.files, previous.file_hashes if previous else None, request.base_ref)
+    diff = build_analysis_diff(request.files, previous.file_hashes if previous else None)
     cached_snapshot = get_snapshot_by_key(session, diff.snapshot_key)
     if cached_snapshot is not None:
         payload = SecurityScanResponse.model_validate(cached_snapshot.result)
@@ -74,7 +74,6 @@ def _run_scan_pipeline(request: SecurityScanRequest, session: Session) -> Securi
         snapshot_key=diff.snapshot_key,
         file_hashes=diff.file_hashes,
         changed_files=diff.changed_files,
-        git_diff_files=diff.git_diff_files,
         result=response.model_dump(mode="json"),
     )
     save_security_scan(session, request.repository_key, response.model_dump(mode="json"))
@@ -136,7 +135,6 @@ def submit_analysis(request: AnalysisRequest):
             scan_request = SecurityScanRequest(
                 repository_key=request.repository_key,
                 files=request.files,
-                base_ref=request.base_ref,
                 scan_types=request.scan_types or ["secret", "dependency", "sbom", "license", "iac", "container", "prompt_injection"],
                 policies=request.policies,
             )
@@ -144,7 +142,7 @@ def submit_analysis(request: AnalysisRequest):
         set_job_progress(job_id, 0.95, "Persisting snapshot")
         return {
             "analysis_type": request.analysis_type,
-            "changes": build_analysis_diff(request.files, base_ref=request.base_ref).__dict__,
+            "changes": build_analysis_diff(request.files).__dict__,
             "scan": response.model_dump(mode="json"),
         }
 
@@ -159,11 +157,10 @@ def submit_analysis(request: AnalysisRequest):
 def get_analysis_changes(request: AnalysisRequest, session: Session = Depends(get_db)):
     snapshot = get_latest_snapshot(session, request.repository_key)
     previous_hashes = snapshot.file_hashes if snapshot else {}
-    diff = build_analysis_diff(request.files, previous_hashes, request.base_ref)
+    diff = build_analysis_diff(request.files, previous_hashes)
     return AnalysisChangeSet(
         changed_files=diff.changed_files,
         unchanged_files=diff.unchanged_files,
-        git_diff_files=diff.git_diff_files,
         snapshot_key=diff.snapshot_key,
     )
 

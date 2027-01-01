@@ -52,7 +52,6 @@ class CommonFinding(BaseModel):
 class SecurityScanRequest(BaseModel):
     repository_key: str = "default"
     files: List[FileEntry] = Field(..., max_length=200)
-    base_ref: Optional[str] = None
     scan_types: List[str] = Field(
         default_factory=lambda: [
             "secret",
@@ -121,7 +120,6 @@ class PolicyEvaluationResult(BaseModel):
 class AnalysisRequest(BaseModel):
     repository_key: str = "default"
     files: List[FileEntry] = Field(..., max_length=200)
-    base_ref: Optional[str] = None
     analysis_type: Literal["security_scan", "repository_analysis"] = "security_scan"
     scan_types: List[str] = Field(default_factory=list)
     policies: List[SecurityPolicy] = Field(default_factory=list)
@@ -130,7 +128,6 @@ class AnalysisRequest(BaseModel):
 class AnalysisChangeSet(BaseModel):
     changed_files: List[str]
     unchanged_files: List[str]
-    git_diff_files: List[str]
     snapshot_key: str
 
 
