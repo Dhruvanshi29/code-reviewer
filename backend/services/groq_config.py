@@ -18,6 +18,8 @@ import logging
 import os
 import re
 import threading
+import time
+from collections import deque
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
@@ -35,6 +37,9 @@ GROQ_MODEL = "openai/gpt-oss-120b"
 
 REQUEST_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "90"))
 DEFAULT_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "8192"))
+# Limits by IP address can be dodged by faking the address, so spending is capped
+# here, where every AI call passes. Counted per server process.
+MAX_CALLS_PER_HOUR = max(1, int(os.getenv("LLM_MAX_CALLS_PER_HOUR", "300")))
 # Reasoning made reviews about five times slower for the same main findings.
 REASONING_ENABLED = os.getenv("LLM_REASONING", "false").lower() in ("1", "true", "yes")
 
@@ -154,8 +159,19 @@ class _FailoverCompletions:
     def __init__(self, providers: List[_Provider]) -> None:
         self._providers = providers
         self._lock = threading.Lock()
+        self._calls: deque[float] = deque()
         self.last_error: Optional[str] = None
         self.last_model: Optional[str] = None
+
+    def _count_call(self) -> None:
+        now = time.monotonic()
+        with self._lock:
+            while self._calls and now - self._calls[0] >= 3600:
+                self._calls.popleft()
+            if len(self._calls) >= MAX_CALLS_PER_HOUR:
+                logger.error("Hourly AI call limit reached (%s)", MAX_CALLS_PER_HOUR)
+                raise LLMUnavailableError("The AI has reached its limit for this hour. Please try again later.")
+            self._calls.append(now)
 
     def _candidates(self, provider: _Provider):
         if provider.model not in provider.retired:
@@ -180,6 +196,7 @@ class _FailoverCompletions:
                     options["response_format"] = {"type": "json_object"}
                 if not REASONING_ENABLED and "nemotron" in candidate:
                     options.setdefault("extra_body", {"chat_template_kwargs": {"enable_thinking": False}})
+                self._count_call()
                 try:
                     response = provider.client.chat.completions.create(model=candidate, **options)
                 except Exception as exc:
