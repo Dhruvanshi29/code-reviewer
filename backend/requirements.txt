@@ -1,13 +1,14 @@
-fastapi==0.115.12
+fastapi==0.170.9
+starlette==1.11.2
 uvicorn[standard]==0.34.3
-python-dotenv==1.1.0
+python-dotenv==1.2.5
 pydantic==2.13.4
 psycopg2-binary==2.9.12
 sqlalchemy==2.0.43
-pytest==8.4.2
+pytest==9.2.0
 httpx==0.28.1
 openai==1.109.1
-PyJWT[crypto]==2.10.1
-prometheus-fastapi-instrumentator==7.1.0
+PyJWT[crypto]==2.15.1
+prometheus-fastapi-instrumentator==8.1.1
 # Optional (auto-detected at runtime):
 # sentry-sdk[fastapi]==2.19.2
