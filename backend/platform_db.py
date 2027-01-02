@@ -2,9 +2,9 @@ import logging
 import os
 import time
 from contextlib import contextmanager
-from typing import Generator
+from typing import Generator, Iterable
 
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Connection, Engine, bindparam, create_engine, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, declarative_base, sessionmaker
 
@@ -73,7 +73,30 @@ def session_scope() -> Generator[Session, None, None]:
         session.close()
 
 
+def lock_tables(conn: Connection, names: Iterable[str]) -> None:
+    """Turn on row-level security, with no policies, so only the owner gets in.
+
+    Supabase serves every table in `public` to anyone with the project's public
+    key unless this is on. This server connects as the owner and is unaffected.
+    """
+    if conn.dialect.name != "postgresql":
+        return
+    unlocked = conn.execute(
+        text(
+            "SELECT c.oid::regclass::text FROM pg_class c "
+            "WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind = 'r' "
+            "AND NOT c.relrowsecurity AND c.relname IN :names"
+        ).bindparams(bindparam("names", expanding=True)),
+        {"names": list(names)},
+    ).scalars().all()
+    for table in unlocked:
+        conn.execute(text(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY"))
+
+
 def init_platform_db() -> None:
     from platform_entities import Base as PlatformBase
 
-    PlatformBase.metadata.create_all(bind=engine)
+    # One transaction, so a table is never there unlocked.
+    with engine.begin() as conn:
+        PlatformBase.metadata.create_all(bind=conn)
+        lock_tables(conn, PlatformBase.metadata.tables)

@@ -8,9 +8,7 @@ CREATE TABLE IF NOT EXISTS repository_scans (
     scan_type VARCHAR(100) DEFAULT 'bug_intelligence',
     status VARCHAR(50) DEFAULT 'completed',
     result JSONB DEFAULT '{}',
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    INDEX idx_repository_scans_key (repository_key),
-    INDEX idx_repository_scans_created (created_at)
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- Bug Reports Table
@@ -22,10 +20,7 @@ CREATE TABLE IF NOT EXISTS bug_reports (
     severity VARCHAR(50) NOT NULL,
     risk_score INTEGER NOT NULL,
     details JSONB DEFAULT '{}',
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    INDEX idx_bug_reports_key (repository_key),
-    INDEX idx_bug_reports_severity (severity),
-    INDEX idx_bug_reports_file (file_name)
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- Risk Scores Table
@@ -37,10 +32,7 @@ CREATE TABLE IF NOT EXISTS risk_scores (
     risk_level VARCHAR(50) NOT NULL,
     confidence INTEGER NOT NULL,
     metrics JSONB DEFAULT '{}',
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    INDEX idx_risk_scores_key (repository_key),
-    INDEX idx_risk_scores_file (file_name),
-    INDEX idx_risk_scores_level (risk_level)
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- Cross-File Findings Table
@@ -52,9 +44,7 @@ CREATE TABLE IF NOT EXISTS cross_file_findings (
     severity VARCHAR(50) NOT NULL,
     files_involved JSONB DEFAULT '[]',
     details JSONB DEFAULT '{}',
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    INDEX idx_cross_file_key (repository_key),
-    INDEX idx_cross_file_severity (severity)
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- Root Cause Reports Table
@@ -65,8 +55,7 @@ CREATE TABLE IF NOT EXISTS root_cause_reports (
     root_cause TEXT NOT NULL,
     affected_files JSONB DEFAULT '[]',
     recommended_fix TEXT NOT NULL,
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    INDEX idx_root_cause_key (repository_key)
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- Health Reports Table
@@ -76,12 +65,23 @@ CREATE TABLE IF NOT EXISTS health_reports (
     scan_type VARCHAR(100) NOT NULL,
     scores JSONB DEFAULT '{}',
     overall_score FLOAT NOT NULL,
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    INDEX idx_health_reports_key (repository_key),
-    INDEX idx_health_reports_type (scan_type)
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- Create indexes for common queries
+CREATE INDEX IF NOT EXISTS idx_repository_scans_key ON repository_scans(repository_key);
+CREATE INDEX IF NOT EXISTS idx_repository_scans_created ON repository_scans(created_at);
+CREATE INDEX IF NOT EXISTS idx_bug_reports_key ON bug_reports(repository_key);
+CREATE INDEX IF NOT EXISTS idx_bug_reports_severity ON bug_reports(severity);
+CREATE INDEX IF NOT EXISTS idx_bug_reports_file ON bug_reports(file_name);
+CREATE INDEX IF NOT EXISTS idx_risk_scores_key ON risk_scores(repository_key);
+CREATE INDEX IF NOT EXISTS idx_risk_scores_file ON risk_scores(file_name);
+CREATE INDEX IF NOT EXISTS idx_risk_scores_level ON risk_scores(risk_level);
+CREATE INDEX IF NOT EXISTS idx_cross_file_key ON cross_file_findings(repository_key);
+CREATE INDEX IF NOT EXISTS idx_cross_file_severity ON cross_file_findings(severity);
+CREATE INDEX IF NOT EXISTS idx_root_cause_key ON root_cause_reports(repository_key);
+CREATE INDEX IF NOT EXISTS idx_health_reports_key ON health_reports(repository_key);
+CREATE INDEX IF NOT EXISTS idx_health_reports_type ON health_reports(scan_type);
 CREATE INDEX IF NOT EXISTS idx_bug_reports_risk_score ON bug_reports(risk_score);
 CREATE INDEX IF NOT EXISTS idx_risk_scores_risk_score ON risk_scores(risk_score);
 CREATE INDEX IF NOT EXISTS idx_cross_file_issue_type ON cross_file_findings(issue_type);

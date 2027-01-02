@@ -16,7 +16,7 @@ from pathlib import Path
 
 from sqlalchemy import text
 
-from platform_db import engine
+from platform_db import engine, lock_tables
 
 logger = logging.getLogger("codespectra.migrations")
 
@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 
 def _bootstrap(conn) -> None:
     conn.execute(text(_BOOTSTRAP_SQL))
+    lock_tables(conn, ["schema_migrations"])
 
 
 def _already_applied(conn) -> dict[str, str]:
