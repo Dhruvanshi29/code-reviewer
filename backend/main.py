@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from contextlib import asynccontextmanager
@@ -105,6 +106,7 @@ from services.circuit_breaker import CircuitOpenError, LLM_BREAKER
 from services.llm_metrics import LLMUsage, estimate_from_text, usage_from_openai_response
 from services.prometheus_metrics import record_cost as _record_llm_cost
 from services.request_replay import get_replay, record_replay
+from services.retention import delete_expired_forever
 from services.csrf import CSRFMiddleware
 from services.sentry_init import init_sentry
 
@@ -202,9 +204,11 @@ app = FastAPI(
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
+    cleanup = asyncio.create_task(delete_expired_forever())
     try:
         yield
     finally:
+        cleanup.cancel()
         try:
             from services.webhook_service import shutdown as _webhook_shutdown
             _webhook_shutdown()

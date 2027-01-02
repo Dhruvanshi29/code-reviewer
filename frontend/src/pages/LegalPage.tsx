@@ -20,7 +20,7 @@ function Legal({ title, intro, children }: { title: string; intro: string; child
       <main className="py-8">
         <h1 className="text-3xl font-bold text-white">{title}</h1>
         <p className="mt-4 rounded-lg border border-amber-800 bg-amber-950 px-4 py-3 text-amber-200">
-          Draft, 1 January 2027. The site owner has not approved this page yet.
+          Draft, 2 January 2027. The site owner has not approved this page yet.
         </p>
         <p className="mt-5 text-neutral-300">{intro}</p>
         <div className="mt-8 space-y-8">{children}</div>
@@ -73,7 +73,7 @@ export function PrivacyPage() {
         <p>We have no ads or analytics trackers and we do not sell your data. The site does not change how it works when your browser sends a "do not track" signal.</p>
       </Part>
       <Part title="How long it stays">
-        <p>There is no automatic deletion from our database yet. Workflow runs, results and logs stay until we remove them.</p>
+        <p>We delete everything in our database automatically after 30 days: workflow runs and their files, results and logs. The server sleeps when nobody is using it, so deletion can be later than that, but it happens soon after the server wakes up.</p>
       </Part>
       <Part title="Seeing or deleting your data">
         <p>Delete a review from History to remove it from this browser. Clearing this site's data in your browser removes everything kept there.</p>
